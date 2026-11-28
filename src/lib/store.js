@@ -77,10 +77,13 @@ function validateStore(db) {
   return db;
 }
 
+const DEMO_TTL = 24 * 60 * 60 * 1000; // 체험 방은 하루 뒤 지운다
+// 요청마다 파일 전체를 읽으므로 방이 끝없이 쌓이지 않게 막는다 — 체험 방은 오래된 것부터 지우고, 일반 방은 더 만들지 않는다
+const DEMO_MAX = 50;
+const ROOM_MAX = 200;
+
 // 기존 팀원 등록 API를 사용하는 전환 기간의 기본 방만 보정한다.
 // 일반 방의 정원을 자동으로 늘리지는 않는다.
-const DEMO_TTL = 24 * 60 * 60 * 1000; // 체험 방은 하루 뒤 지운다
-
 function syncDefaultSize(db) {
   const room = db.rooms[db.defaultRoom];
 
@@ -90,7 +93,9 @@ function syncDefaultSize(db) {
 }
 
 export function createStore(filePath, {
-  enabled = () => process.env.ROOMS_ENABLED === '1'
+  enabled = () => process.env.ROOMS_ENABLED === '1',
+  demoMax = DEMO_MAX,
+  roomMax = ROOM_MAX
 } = {}) {
   function writeAtomic(db) {
     const text = JSON.stringify(db, null, 2);
@@ -303,6 +308,18 @@ export function createStore(filePath, {
     }
 
     const { data: db } = readState();
+
+    // 기본 방과 체험 방은 세지 않는다
+    const teamRooms = Object.entries(db.rooms)
+      .filter(([code, room]) => !room.demo && code !== db.defaultRoom);
+
+    if (teamRooms.length >= roomMax) {
+      throw Object.assign(
+        new Error('지금은 새 방을 더 만들 수 없습니다. 관리자에게 알려 주세요.'),
+        { code: 'ROOM_LIMIT' }
+      );
+    }
+
     const code = generateRoomCode(Object.keys(db.rooms));
 
     const room = {
@@ -336,6 +353,15 @@ export function createStore(filePath, {
       if (old.demo && code !== db.defaultRoom && now - Date.parse(old.createdAt) > DEMO_TTL) {
         delete db.rooms[code];
       }
+    }
+
+    // 하루 안 된 체험 방이 너무 많으면 오래된 것부터 지워 새 방 자리를 만든다
+    const demos = Object.entries(db.rooms)
+      .filter(([code, old]) => old.demo && code !== db.defaultRoom)
+      .sort(([, a], [, b]) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
+    for (const [code] of demos.slice(0, Math.max(demos.length - demoMax + 1, 0))) {
+      delete db.rooms[code];
     }
 
     const code = generateRoomCode(Object.keys(db.rooms));

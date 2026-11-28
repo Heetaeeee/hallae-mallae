@@ -98,3 +98,15 @@ test('방 기능이 꺼져 있으면 POST /api/rooms/demo 는 404', async (t) =>
     assert.equal(r.status, 404);
   }, { enabled: false });
 });
+
+test('체험 방이 상한에 닿으면 가장 오래된 체험 방부터 지운다 — 일반 방은 남긴다', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'hallae-demo-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = createStore(join(dir, 'db.json'), { enabled: () => true, demoMax: 2 });
+  const team = store.createRoom({ name: '우리 팀', size: 3 });
+  const oldest = store.createDemoRoom(room(ago(3000)), now);
+  const middle = store.createDemoRoom(room(ago(2000)), now);
+  const newest = store.createDemoRoom(room(ago(1000)), now);
+  assert.equal(store.loadRoom(oldest.code), null);
+  for (const code of [middle.code, newest.code, team.code]) assert.ok(store.loadRoom(code), code);
+});

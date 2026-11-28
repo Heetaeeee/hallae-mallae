@@ -50,7 +50,7 @@ function startView() {
   });
 
   const name = el('input', { maxLength: 50, placeholder: '예: 3조 할래말래' });
-  const size = el('input', { type: 'number', min: '1', step: '1', inputMode: 'numeric', placeholder: '예: 3' });
+  const size = el('input', { type: 'number', min: '1', max: '20', step: '1', inputMode: 'numeric', placeholder: '예: 3' });
   const createForm = form([field('팀 이름', name), el('label', { className: 'field field--s' }, '팀원 수(정원)', size)], '방 만들기', async () => {
     const room = await api('/api/rooms', { method: 'POST', body: { name: name.value, size: size.valueAsNumber } });
     showRoom({ ...room, memberCount: 0 }, { created: true });

@@ -9,10 +9,11 @@ import express from 'express';
 import { createStore } from '../src/lib/store.js';
 import { createRoomsRouter } from '../src/routes/rooms.js';
 
-async function withApi(run, { enabled = true } = {}) {
+async function withApi(run, { enabled = true, storeOptions = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hallae-rooms-api-'));
   const store = createStore(join(dir, 'db.json'), {
-    enabled: () => enabled
+    enabled: () => enabled,
+    ...storeOptions
   });
   const app = express();
 
@@ -621,4 +622,33 @@ test('정원 수정은 대상 방과 일치하는 코드 헤더가 필요하다'
 
     assert.equal(absent.status, 404);
   });
+});
+
+test('정원은 20명까지 — 방 만들기 · 정원 바꾸기 모두 21명이면 400', async () => {
+  await withApi(async ({ request }) => {
+    const big = await request('', { method: 'POST', body: { name: '큰 방', size: 21 } });
+    assert.equal(big.status, 400);
+
+    const ok = await request('', { method: 'POST', body: { name: '방', size: 20 } });
+    assert.equal(ok.status, 201);
+
+    const patched = await request('/' + ok.body.code, {
+      method: 'PATCH',
+      headers: { 'X-Room-Code': ok.body.code },
+      body: { size: 21 }
+    });
+    assert.equal(patched.status, 400);
+  });
+});
+
+test('일반 방이 상한에 닿으면 새 방은 503이고 앞 방은 그대로다', async () => {
+  await withApi(async ({ request, store }) => {
+    const first = await request('', { method: 'POST', body: { name: '첫 방', size: 2 } });
+    const second = await request('', { method: 'POST', body: { name: '둘째 방', size: 2 } });
+
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 503);
+    assert.equal(typeof second.body.error, 'string');
+    assert.equal(store.loadRoom(first.body.code).name, '첫 방');
+  }, { storeOptions: { roomMax: 1 } });
 });

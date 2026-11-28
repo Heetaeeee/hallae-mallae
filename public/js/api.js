@@ -66,7 +66,7 @@ function drawSize() {
 
 function sizeEditor(code) {
   const show = make('button', { type: 'button', className: 'btn btn--quiet btn--s', textContent: '정원 바꾸기' });
-  const input = make('input', { type: 'number', min: '1', step: '1', inputMode: 'numeric' });
+  const input = make('input', { type: 'number', min: '1', max: '20', step: '1', inputMode: 'numeric' });
   sizeInput = input;
   const save = make('button', { type: 'submit', className: 'btn btn--primary btn--s', textContent: '저장' });
   const cancel = make('button', { type: 'button', className: 'btn btn--quiet btn--s', textContent: '취소' });

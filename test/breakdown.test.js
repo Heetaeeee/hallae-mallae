@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import express from 'express';
 import { parseSubtasks } from '../src/lib/breakdown.js';
+import { callLimiter, createBreakdownRouter } from '../src/routes/breakdown.js';
 
 test('JSON 배열을 제목 배열로 읽는다', () => {
   assert.deepEqual(parseSubtasks('["발표 자료 제작","발표 대본 작성"]', '발표 준비'),
@@ -41,4 +44,38 @@ test('제목에 섞인 시간 표기는 떼어낸다 — 숫자는 AI 를 거치
 test('시간 단위가 단어의 일부면 지우지 않는다', () => {
   assert.deepEqual(parseSubtasks('["30분량 자료 검토","2시간표 비교","3hours","10h작업"]', '보고서'),
     ['30분량 자료 검토', '2시간표 비교', '10h작업']);
+});
+
+test('AI 호출 제한 — 1분 · 하루 한도를 넘으면 막고, 1분이 지나면 다시 연다', () => {
+  let t = 0;
+  const allow = callLimiter({ perMinute: 2, perDay: 3, now: () => t });
+  assert.deepEqual([allow(), allow(), allow()], [true, true, false]);
+  t = 60_000;
+  assert.equal(allow(), true);
+  assert.equal(allow(), false); // 하루 3번을 다 씀
+  t = 24 * 60 * 60 * 1000 + 1;
+  assert.equal(allow(), true); // 하루가 지나 처음 두 번이 빠짐
+});
+
+test('제한에 걸리면 AI 를 부르지 않고 직접 입력(fallback)으로 답한다', async () => {
+  let calls = 0;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/breakdown', createBreakdownRouter({
+    ask: async () => { calls += 1; return '["자료 조사","대본"]'; },
+    allow: callLimiter({ perMinute: 1, perDay: 10 })
+  }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/api/breakdown`;
+  const post = async () => (await fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '발표' })
+  })).json();
+  try {
+    assert.equal((await post()).source, 'ai');
+    assert.deepEqual(await post(), { subtasks: [], source: 'fallback' });
+    assert.equal(calls, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
