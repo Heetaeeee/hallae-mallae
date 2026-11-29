@@ -406,11 +406,11 @@ const isParent = (task) => parentIds.has(task.id);
 | 담당 | 메서드·경로 | 요청 본문 | 응답 |
 |---|---|---|---|
 | 공용 | `GET /api/config` | — | `{ roomsEnabled: boolean }` |
-| B | `POST /api/rooms` | `{ name, size }` | `{ code, name, size }`·201 |
+| B | `POST /api/rooms` | `{ name, size }` | `{ code, name, size }`·201 — 정원은 1~20, 일반 방이 200개면 503 |
 | B | `GET /api/rooms/:code` | — | `{ code, name, size, memberCount }` |
 | B | `POST /api/rooms/:code/join` | `{ name }` | `Member`·201 |
-| B | `PATCH /api/rooms/:code` | `{ size }` | `{ code, name, size, memberCount }` |
-| A | `POST /api/rooms/demo` | — | `{ code, name, size, members }`·201 — 누를 때마다 체험 방 새로 만듦 |
+| B | `PATCH /api/rooms/:code` | `{ size }` | `{ code, name, size, memberCount }` — 정원은 팀원 수 이상 20 이하 |
+| A | `POST /api/rooms/demo` | — | `{ code, name, size, members }`·201 — 누를 때마다 체험 방 새로 만듦. 체험 방이 50개면 가장 오래된 것부터 지움 |
 | C | `GET /api/members` | — | `Member[]` |
 | C | `POST /api/members` | `{ name, availableHours }` | `Member` (201) — 같은 이름이면 400. 입장 코드가 켜져 있으면 400 `팀원은 입장 화면에서 이름을 넣고 들어옵니다.` |
 | C | `PATCH /api/members/:id` | `{ name?, availableHours? }` | `Member` — 다른 팀원과 같은 이름이면 400 |
@@ -421,7 +421,7 @@ const isParent = (task) => parentIds.has(task.id);
 | C | `DELETE /api/tasks/:id` | — | `{ deleted: [id, …] }` — 모든 하위 작업 포함, 없으면 404 |
 | C | `GET /api/progress` | — | 진행 현황 요약 |
 | C | `GET /api/weekly` | — | `{ weeks: [...] }` |
-| A | `POST /api/breakdown` | `{ title }` | `{ subtasks: string[], source: 'ai' \| 'fallback' }` |
+| A | `POST /api/breakdown` | `{ title }` | `{ subtasks: string[], source: 'ai' \| 'fallback' }` — 서버 전체 AI 호출이 1분 10번 · 하루 300번을 넘으면 AI 를 부르지 않고 fallback |
 | A | `POST /api/tasks/:id/estimates` | `{ memberId, hours, reason? }` | `{ taskId, estimate }` |
 | A | `GET /api/estimates` | — | `{ [taskId]: estimate }` |
 | B | `GET /api/loads` | — | `{ members: [...] }` |
@@ -735,17 +735,17 @@ document.addEventListener('data', async (event) => {
 
 | 구분 | 개수 |
 |---|---:|
-| A 기능 | 53 |
+| A 기능 | 56 |
 | B 분배 기능 | 26 |
 | C 기능 | 57 |
 | 방 규칙·변환 | 12 |
 | 저장소 | 12 |
-| 방 API | 18 |
+| 방 API | 20 |
 | 공용 방 코드 검사 | 7 |
 | B 방별 부담률·추천 API 통합 | 6 |
 | 체험 방 처음 상태 | 8 |
-| 전체 | 199 |
+| 전체 | 204 |
 
-방 서버 뼈대 테스트 49개, 기존 기능 테스트 136개(A 추정 API 방 단위 5개 · 체험 방 API 5개 포함), B 방별 부담률·추천 API 통합 테스트 6개, 체험 방 처음 상태 테스트 8개를 합쳐 전체 199개입니다.
+방 서버 뼈대 테스트 51개, 기존 기능 테스트 139개(A 추정 API 방 단위 5개 · 체험 방 API 6개 · AI 호출 제한 2개 포함), B 방별 부담률·추천 API 통합 테스트 6개, 체험 방 처음 상태 테스트 8개를 합쳐 전체 204개입니다.
 
 테스트를 먼저 작성하고 실패를 확인한 뒤 구현합니다. 기능 추가와 병합에 따라 테스트 수가 달라지면 관련 문서도 갱신합니다.

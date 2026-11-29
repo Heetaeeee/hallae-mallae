@@ -69,7 +69,7 @@ function drawSize() {
 
 function sizeEditor(code) {
   const show = make('button', { type: 'button', className: 'btn btn--quiet btn--s', textContent: '정원 바꾸기' });
-  const input = make('input', { type: 'number', min: '1', step: '1', inputMode: 'numeric' });
+  const input = make('input', { type: 'number', min: '1', max: '20', step: '1', inputMode: 'numeric' });
   sizeInput = input;
   const save = make('button', { type: 'submit', className: 'btn btn--primary btn--s', textContent: '저장' });
   const cancel = make('button', { type: 'button', className: 'btn btn--quiet btn--s', textContent: '취소' });
@@ -116,7 +116,7 @@ function showRoomBar(room) {
     make('div', { className: 'row', style: 'align-items: center' }, make('span', { id: 'room-size' }), show, form),
     error,
     // 체험 방은 들어간 뒤에도 임시 방임을 알린다 (#78 리뷰)
-    room.demo ? make('p', { textContent: '체험 방(임시) — 임시 방이라, 만든 지 24시간이 지난 뒤 누군가 체험 방을 새로 만들 때 지워집니다. 실제 팀은 나가기 후 새 방을 만들어 주세요.' }) : '');
+    room.demo ? make('p', { textContent: '체험 방(임시) — 임시 방이라, 누군가 체험 방을 새로 만들 때 만든 지 24시간이 지났으면 지워집니다. 체험 방이 50개까지 차면 24시간 전이라도 오래된 것부터 지워집니다. 실제 팀은 나가기 후 새 방을 만들어 주세요.' }) : '');
   document.querySelector('header .nav')?.after(bar);
   loadSize(room.code).catch(() => { show.hidden = true; }); // 방 정보를 못 받으면 정원 칸만 비운다 — 데이터 오류는 #app-error 가 알린다
 }

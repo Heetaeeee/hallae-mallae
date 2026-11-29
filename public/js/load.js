@@ -138,6 +138,9 @@ document.addEventListener('data', async (event) => {
   }
 });
 
+// 추천 결과를 연 작업. 다시 그릴 때(탭 복귀 · 다른 작업 배정) 결과가 사라지지 않게, 이 작업들은 바뀐 부담률로 다시 추천한다
+const shownFor = new Set();
+
 function drawRecommendations(tasks, members) {
   if (!recommendSlot) return;
 
@@ -153,6 +156,11 @@ function drawRecommendations(tasks, members) {
     task.hours != null &&
     task.assigneeId == null
   );
+
+  // 배정 · 완료 · 삭제로 추천 대상에서 빠진 작업은 잊는다
+  for (const id of shownFor) {
+    if (!pending.some((task) => task.id === id)) shownFor.delete(id);
+  }
 
   if (pending.length === 0) {
     const unfinished = ownTasks.filter(
@@ -197,6 +205,8 @@ function drawRecommendations(tasks, members) {
 
     return;
   }
+
+  const reopen = [];
 
   const cards = pending.map((task) => {
     const resultBox = el('div', { className: 'slot stack' });
@@ -284,6 +294,7 @@ function drawRecommendations(tasks, members) {
 
         if (!card.isConnected) return;
 
+        shownFor.add(task.id);
         drawCandidates(resultBox, task, result, members);
       } catch (error) {
         errorBox.textContent = error.message;
@@ -293,10 +304,13 @@ function drawRecommendations(tasks, members) {
       }
     });
 
+    if (shownFor.has(task.id)) reopen.push(recommendButton);
+
     return card;
   });
 
   recommendSlot.replaceChildren(title, ...cards);
+  reopen.forEach((button) => button.click());
 }
 
 function taskDaysLeft(dueDate) {
