@@ -1,14 +1,5 @@
-
-# UI 파일 줄바꿈 통일
-public/index.html text eol=lf
-public/board.html text eol=lf
-public/enter.html text eol=lf
-public/load.html text eol=lf
-public/sizing.html text eol=lf
-public/intro.html text eol=lf
-public/purple.css text eol=lf
-public/intro-splash.css text eol=lf
-
 .gitattributes text eol=lf
-
-public/logo.svg text eol=lf
+public/*.html text eol=lf
+public/*.css text eol=lf
+public/*.svg text eol=lf
+public/js/*.js text eol=lf

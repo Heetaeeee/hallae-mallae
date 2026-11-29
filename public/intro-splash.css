@@ -1,12 +1,69 @@
-/* 첫 진입 애니메이션만 이식. 본문은 기존 보라색 디자인을 유지한다. */
-.splash { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 16px; background: linear-gradient(180deg, #efedff, #fff); color: var(--primary-strong); pointer-events: none; animation: splash-out 420ms var(--ease-out) 1250ms both; }
-.splash-mark { display: flex; font-size: 56px; font-weight: 800; line-height: 1; }
-.splash-mark span { display: grid; place-items: center; width: 84px; height: 84px; border: 2px solid var(--primary); background: var(--surface); }
-.splash-mark span:first-child { border-radius: 20px 0 0 20px; background: var(--primary); color: var(--on-primary); animation: half-left 520ms var(--ease-out) 450ms both; }
-.splash-mark span:last-child { border-radius: 0 20px 20px 0; animation: half-right 520ms var(--ease-out) 450ms both; }
-.splash-name { font-size: 18px; font-weight: 600; letter-spacing: .02em; }
-@keyframes half-left { to { transform: translateX(-10px) rotate(-4deg); } }
-@keyframes half-right { to { transform: translateX(10px) rotate(4deg); } }
-@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+/* 같은 탭의 첫 방문에만 표시하는 소개 애니메이션 */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  background: linear-gradient(180deg, var(--primary-bg), var(--surface));
+  color: var(--primary-strong);
+  pointer-events: none;
+  animation: splash-out 420ms var(--ease-out) 1250ms both;
+}
+
+.splash-mark {
+  display: flex;
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.splash-mark span {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border: 2px solid var(--primary);
+  background: var(--surface);
+}
+
+.splash-mark span:first-child {
+  border-radius: 20px 0 0 20px;
+  background: var(--primary);
+  color: var(--on-primary);
+  animation: half-left 520ms var(--ease-out) 450ms both;
+}
+
+.splash-mark span:last-child {
+  border-radius: 0 20px 20px 0;
+  animation: half-right 520ms var(--ease-out) 450ms both;
+}
+
+.splash-name {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+
+@keyframes half-left {
+  to { transform: translateX(-10px) rotate(-4deg); }
+}
+
+@keyframes half-right {
+  to { transform: translateX(10px) rotate(4deg); }
+}
+
+@keyframes splash-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 .no-splash .splash { display: none; }
-@media(prefers-reduced-motion:reduce) { .splash { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .splash { display: none; }
+}
