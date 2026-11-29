@@ -9,6 +9,7 @@ import {
 } from '../lib/store.js';
 
 import {
+  MAX_ROOM_SIZE,
   normalizeRoomCode,
   validateRoomInput
 } from '../lib/room.js';
@@ -44,7 +45,23 @@ export function createRoomsRouter({
       });
     }
 
-    const room = store.createRoom(result.value);
+    if (result.value.size > MAX_ROOM_SIZE) {
+      return res.status(400).json({
+        error: `정원은 ${MAX_ROOM_SIZE}명까지 정할 수 있습니다.`
+      });
+    }
+
+    let room;
+
+    try {
+      room = store.createRoom(result.value);
+    } catch (error) {
+      if (error.code !== 'ROOM_LIMIT') throw error;
+
+      return res.status(503).json({
+        error: error.message
+      });
+    }
 
     return res.status(201).json({
       code: room.code,
@@ -176,6 +193,12 @@ export function createRoomsRouter({
     ) {
       return res.status(400).json({
         error: '정원은 1 이상의 정수로 입력해 주세요.'
+      });
+    }
+
+    if (body.size > MAX_ROOM_SIZE) {
+      return res.status(400).json({
+        error: `정원은 ${MAX_ROOM_SIZE}명까지 정할 수 있습니다.`
       });
     }
 

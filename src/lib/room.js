@@ -3,6 +3,10 @@ import { randomInt } from 'node:crypto';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
 
+// 새로 정하는 정원의 상한. 너무 크면 정원이 차지 않아 추정이 영원히 공개되지 않는다
+// 저장된 방 검사(validateStore)에는 쓰지 않는다 — 이미 저장된 방이 있어도 서버가 멈추지 않게
+export const MAX_ROOM_SIZE = 20;
+
 export function normalizeRoomCode(value) {
   if (typeof value !== 'string') return null;
 

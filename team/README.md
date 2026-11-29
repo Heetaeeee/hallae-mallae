@@ -318,13 +318,13 @@ const isParent = (task) => parentIds.has(task.id);
 
 1. A — `estimates.js` 방 단위 전환 + 추정 공개에 정원(`room.size`) 전달
 2. C — 공용 머리말 방 정보 · 등록 폼 정리 — 머리말 `팀명 · 내 이름 · 나가기`, 켜지면 팀원 등록 폼 숨김 · `POST /api/members` 400, 내가 지워졌으면 `enter.html?code=` 로 다시 고르기, 머리말 정원 표시 · `정원 바꾸기`(`PATCH /api/rooms/:code`, #71)
-3. B — 통합 검증 뒤 `ROOMS_ENABLED=1`. 11/27 까지 목표, 그 전까지 `0`
+3. B — 통합 검증 후 2026-11-27 운영 환경에 `ROOMS_ENABLED=1` 적용 완료
 
 - 화면은 스위치를 `GET /api/config` 의 `roomsEnabled` 로 판별합니다. 다른 경로의 404 문장으로 짐작하지 않습니다.
 - 첫 화면은 홈입니다. 입장 코드가 켜져 있고 저장된 방이 없으면 입장 화면으로 이동합니다(11/23 결정).
 - 체험 방 버튼은 `POST /api/rooms/demo` 로 바로 동작합니다(11/26). 입장 코드가 꺼져 있으면 입장 화면 자체가 꺼짐 안내만 보입니다.
 - 입장 화면은 "처음 참여"(새 이름, 같은 이름 거절)와 "기존 팀원"(이름 고르기, 본인 확인 없음)을 나눠 둡니다.
-- 방 코드 오류는 장기적으로 문장 대신 오류 코드로 판별합니다(방향 합의, 시점은 미정).
+- 공용 방 검사 오류는 응답의 `code`로 구분하며, 화면은 안내 문장 대신 오류 코드로 재입장 여부를 판단합니다.
 
 공용 미들웨어가 데이터를 자동으로 분리하지는 않습니다. 각 라우터의 저장소 호출을 방별 함수로 전환해야 합니다.
 
@@ -374,6 +374,26 @@ const isParent = (task) => parentIds.has(task.id);
 }
 ```
 
+공용 방 코드 검사에서 발생한 오류는 `code` 필드도 함께 반환합니다.
+기존 HTTP 상태와 `error` 안내 문장은 유지합니다.
+
+| HTTP 상태 | code | 조건 |
+|---|---|---|
+| 400 | `ROOM_REQUIRED` | `X-Room-Code` 헤더 누락 |
+| 400 | `ROOM_CODE_INVALID` | `X-Room-Code` 헤더의 방 코드 형식 오류 |
+| 404 | `ROOM_NOT_FOUND` | 해당 코드의 방이 없음 |
+
+```json
+{
+  "code": "ROOM_NOT_FOUND",
+  "error": "방을 찾을 수 없습니다."
+}
+```
+
+화면은 `error`를 안내 문장으로 사용하고, 재입장 여부는 `code`로 판단합니다.
+공용 API 호출에서 위 오류를 받으면 저장된 참여 정보를 지우고 입장 화면으로 이동합니다.
+단, `/api/rooms`로 시작하는 방 API 요청과 입장 화면에서는 자동 이동하지 않고 오류를 표시합니다.
+
 | 상태 | 의미 |
 |---|---|
 | 400 | 잘못된 입력·JSON·방 코드 |
@@ -386,11 +406,11 @@ const isParent = (task) => parentIds.has(task.id);
 | 담당 | 메서드·경로 | 요청 본문 | 응답 |
 |---|---|---|---|
 | 공용 | `GET /api/config` | — | `{ roomsEnabled: boolean }` |
-| B | `POST /api/rooms` | `{ name, size }` | `{ code, name, size }`·201 |
+| B | `POST /api/rooms` | `{ name, size }` | `{ code, name, size }`·201 — 정원은 1~20, 일반 방이 200개면 503 |
 | B | `GET /api/rooms/:code` | — | `{ code, name, size, memberCount }` |
 | B | `POST /api/rooms/:code/join` | `{ name }` | `Member`·201 |
-| B | `PATCH /api/rooms/:code` | `{ size }` | `{ code, name, size, memberCount }` |
-| A | `POST /api/rooms/demo` | — | `{ code, name, size, members }`·201 — 누를 때마다 체험 방 새로 만듦 |
+| B | `PATCH /api/rooms/:code` | `{ size }` | `{ code, name, size, memberCount }` — 정원은 팀원 수 이상 20 이하 |
+| A | `POST /api/rooms/demo` | — | `{ code, name, size, members }`·201 — 누를 때마다 체험 방 새로 만듦. 체험 방이 50개면 가장 오래된 것부터 지움 |
 | C | `GET /api/members` | — | `Member[]` |
 | C | `POST /api/members` | `{ name, availableHours }` | `Member` (201) — 같은 이름이면 400. 입장 코드가 켜져 있으면 400 `팀원은 입장 화면에서 이름을 넣고 들어옵니다.` |
 | C | `PATCH /api/members/:id` | `{ name?, availableHours? }` | `Member` — 다른 팀원과 같은 이름이면 400 |
@@ -401,7 +421,7 @@ const isParent = (task) => parentIds.has(task.id);
 | C | `DELETE /api/tasks/:id` | — | `{ deleted: [id, …] }` — 모든 하위 작업 포함, 없으면 404 |
 | C | `GET /api/progress` | — | 진행 현황 요약 |
 | C | `GET /api/weekly` | — | `{ weeks: [...] }` |
-| A | `POST /api/breakdown` | `{ title }` | `{ subtasks: string[], source: 'ai' \| 'fallback' }` |
+| A | `POST /api/breakdown` | `{ title }` | `{ subtasks: string[], source: 'ai' \| 'fallback' }` — 서버 전체 AI 호출이 1분 10번 · 하루 300번을 넘으면 AI 를 부르지 않고 fallback |
 | A | `POST /api/tasks/:id/estimates` | `{ memberId, hours, reason? }` | `{ taskId, estimate }` |
 | A | `GET /api/estimates` | — | `{ [taskId]: estimate }` |
 | B | `GET /api/loads` | — | `{ members: [...] }` |
@@ -716,17 +736,17 @@ document.addEventListener('data', async (event) => {
 
 | 구분 | 개수 |
 |---|---:|
-| A 기능 | 53 |
+| A 기능 | 56 |
 | B 분배 기능 | 26 |
 | C 기능 | 57 |
 | 방 규칙·변환 | 12 |
 | 저장소 | 12 |
-| 방 API | 18 |
+| 방 API | 20 |
 | 공용 방 코드 검사 | 7 |
 | B 방별 부담률·추천 API 통합 | 6 |
 | 체험 방 처음 상태 | 8 |
-| 전체 | 199 |
+| 전체 | 204 |
 
-방 서버 뼈대 테스트 49개, 기존 기능 테스트 136개(A 추정 API 방 단위 5개 · 체험 방 API 5개 포함), B 방별 부담률·추천 API 통합 테스트 6개, 체험 방 처음 상태 테스트 8개를 합쳐 전체 199개입니다.
+방 서버 뼈대 테스트 51개, 기존 기능 테스트 139개(A 추정 API 방 단위 5개 · 체험 방 API 6개 · AI 호출 제한 2개 포함), B 방별 부담률·추천 API 통합 테스트 6개, 체험 방 처음 상태 테스트 8개를 합쳐 전체 204개입니다.
 
 테스트를 먼저 작성하고 실패를 확인한 뒤 구현합니다. 기능 추가와 병합에 따라 테스트 수가 달라지면 관련 문서도 갱신합니다.

@@ -252,9 +252,13 @@ function fill(...nodes) {
   }
 }
 
+// 추정 현황은 'data' 뒤에 따로 받으므로, 먼저 보낸 요청이 늦게 와 최신 화면을 덮지 않게 마지막 것만 그린다 (보드 · 분배와 같게)
+let drawSeq = 0;
+
 if (slot) {
   document.addEventListener('data', async (e) => {
     const { members, tasks } = e.detail;
+    const mine = ++drawSeq;
     if (!members.length) {
       fill(el('p', { className: 'sub' }, '팀원을 먼저 등록해 주세요. ', el('a', { href: 'board.html' }, '등록 · 진행 화면으로')));
       return;
@@ -267,8 +271,10 @@ if (slot) {
     try {
       let config;
       [summaries, config] = await Promise.all([api('/api/estimates'), api('/api/config').catch(() => null)]);
+      if (mine !== drawSeq) return;
       roomsEnabled = config?.roomsEnabled === true;
     } catch (error) {
+      if (mine !== drawSeq) return;
       fill(el('p', { className: 'msg-error', role: 'alert' }, `추정 현황을 불러오지 못했습니다. ${messageOf(error)}`));
       return;
     }
@@ -355,7 +361,7 @@ if (breakdown) {
   let tasks = [];
   let members = [];
   // 세부 작업을 붙이는 중인 작업. 등록이 중간에 실패하면 이 작업 아래에 남은 것만 이어서 등록한다
-  // (작업 삭제 API 가 없어 되돌릴 수 없으므로 이어서 한다). 새로 나누거나 등록을 마치면 잊는다
+  // (이미 등록된 것을 지우지 않고 남은 것만 이어서 한다). 새로 나누거나 등록을 마치면 잊는다
   let parentId = null;
   // 지금 보이는 제안 목록을 받은 작업. 등록은 선택칸 값이 아니라 이 작업 아래에 한다 — A 의 제안이 B 아래로 가지 않게
   let suggestedFor = null;

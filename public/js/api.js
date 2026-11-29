@@ -6,9 +6,12 @@ export function savedRoom() {
   try { return JSON.parse(localStorage.getItem(ROOM_KEY)); } catch { return null; }
 }
 
-// 방 코드가 없거나 그 방이 없다는 응답이면 입장 화면으로 보낸다 (입장 코드를 켰을 때만 이 응답이 온다 — B 의 room-context)
-// shortcut: 서버 오류 문장으로 판별한다. 문장을 바꾸면 여기도 같이 바꾸고, 필요해지면 오류 코드를 따로 받는다
-const NEEDS_ROOM = ['올바른 방 코드를 함께 보내 주세요.', '방을 찾을 수 없습니다.'];
+// 공용 방 검사에서 반환한 오류 코드로 재입장 필요 여부를 판단한다.
+const NEEDS_ROOM = new Set([
+  'ROOM_REQUIRED',
+  'ROOM_CODE_INVALID',
+  'ROOM_NOT_FOUND'
+]);
 
 export async function api(path, options) {
   const room = savedRoom();
@@ -21,7 +24,7 @@ export async function api(path, options) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     // 방 API(/api/rooms) 자체의 "방을 찾을 수 없습니다" 는 입장 화면에서 코드를 잘못 넣은 경우라 그대로 보여 준다
-    if (NEEDS_ROOM.includes(data.error) && !path.startsWith('/api/rooms') && !location.pathname.endsWith('enter.html')) {
+    if (NEEDS_ROOM.has(data.code) && !path.startsWith('/api/rooms') && !location.pathname.endsWith('enter.html')) {
       try { localStorage.removeItem(ROOM_KEY); } catch { /* 지우지 못해도 입장 화면에서 다시 고르면 된다 */ }
       location.href = 'enter.html';
     }
@@ -66,7 +69,7 @@ function drawSize() {
 
 function sizeEditor(code) {
   const show = make('button', { type: 'button', className: 'btn btn--quiet btn--s', textContent: '정원 바꾸기' });
-  const input = make('input', { type: 'number', min: '1', step: '1', inputMode: 'numeric' });
+  const input = make('input', { type: 'number', min: '1', max: '20', step: '1', inputMode: 'numeric' });
   sizeInput = input;
   const save = make('button', { type: 'submit', className: 'btn btn--primary btn--s', textContent: '저장' });
   const cancel = make('button', { type: 'button', className: 'btn btn--quiet btn--s', textContent: '취소' });
@@ -113,7 +116,7 @@ function showRoomBar(room) {
     make('div', { className: 'row', style: 'align-items: center' }, make('span', { id: 'room-size' }), show, form),
     error,
     // 체험 방은 들어간 뒤에도 임시 방임을 알린다 (#78 리뷰)
-    room.demo ? make('p', { textContent: '체험 방(임시) — 임시 방이라, 만든 지 24시간이 지난 뒤 누군가 체험 방을 새로 만들 때 지워집니다. 실제 팀은 나가기 후 새 방을 만들어 주세요.' }) : '');
+    room.demo ? make('p', { textContent: '체험 방(임시) — 임시 방이라, 누군가 체험 방을 새로 만들 때 만든 지 24시간이 지났으면 지워집니다. 체험 방이 50개까지 차면 24시간 전이라도 오래된 것부터 지워집니다. 실제 팀은 나가기 후 새 방을 만들어 주세요.' }) : '');
   document.querySelector('header .nav')?.after(bar);
   loadSize(room.code).catch(() => { show.hidden = true; }); // 방 정보를 못 받으면 정원 칸만 비운다 — 데이터 오류는 #app-error 가 알린다
 }
