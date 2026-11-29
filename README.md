@@ -5,7 +5,7 @@
 
 2026 KW OSS 팀 프로젝트 · team03 · [제안 이슈 #4](https://github.com/kw-hdi-lab/oss2026-project/issues/4)
 
-**바로 써보기 → [https://hallaemallae.duckdns.org](https://hallaemallae.duckdns.org)** (팀 방 · 입장 코드 켜짐, 체험 방으로 바로 둘러보기 가능) · 사용 방법은 아래 [사용 방법](#사용-방법) 절
+**바로 써보기 → [https://hallaemallae.duckdns.org/intro.html](https://hallaemallae.duckdns.org/intro.html)** (팀 방 · 입장 코드 켜짐, 체험 방으로 바로 둘러보기 가능) · 사용 방법은 아래 [사용 방법](#사용-방법) 절
 
 ---
 
@@ -149,7 +149,7 @@ xychart-beta
 | 서버 | Node.js 22.9+ · Express |
 | 프론트엔드 | HTML / CSS / JavaScript (프레임워크 없음) |
 | 저장 | 서버의 JSON 파일 (`data/db.json`). 입장 코드를 켜면 방별로 나눠 저장 |
-| 배포 | [hallaemallae.duckdns.org](https://hallaemallae.duckdns.org) — AWS EC2 · Docker · nginx(HTTPS, Let's Encrypt), `ROOMS_ENABLED=1`, 매일 데이터 백업 — [배포 기록](team/DEPLOY.md) |
+| 배포 | [hallaemallae.duckdns.org](https://hallaemallae.duckdns.org/intro.html) — AWS EC2 · Docker · nginx(HTTPS, Let's Encrypt), `ROOMS_ENABLED=1`, 매일 데이터 백업 — [배포 기록](team/DEPLOY.md) |
 | AI | 서버에서 LLM API 호출 (Google Gemini 무료 등급) |
 | 테스트 | Node 내장 테스트 러너 (`node --test`) |
 
