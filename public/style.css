@@ -178,12 +178,10 @@ a.card { color: inherit; text-decoration: none; }
 .page--home > main > a.card { padding: var(--s3) var(--s4); gap: var(--s1); }
 .page--home > main > a.card h2 { font-size: 16px; }
 .page--home > main > a.card .sub { font-size: 13px; }
-.page--home #progress { gap: var(--s4); padding: var(--s6); }
-.page--home #progress > h2 { font-size: 22px; }
-.page--home #progress h3 { font-size: 17px; }
-.page--home #progress .meter { font-size: 16px; }
-.page--home #progress .bar { height: 22px; }
-/* 맨 위 전체 진행률은 한눈에 — 숫자와 막대를 가장 크게 */
-.page--home #progress > .meter:first-of-type { font-size: 20px; }
-.page--home #progress > .meter:first-of-type strong { font-size: 28px; font-weight: 800; }
-.page--home #progress > .meter:first-of-type .bar { height: 32px; }
+/* 넓은 화면에서만 키운다 — 좁은 화면은 한 줄로 쌓여 그대로도 충분히 넓다 */
+@media (min-width: 901px) {
+  .page--home #progress > h2 { font-size: 20px; }
+  .page--home #progress .bar { height: 18px; }
+  .page--home #progress > .meter:first-of-type strong { font-size: 22px; font-weight: 800; }
+  .page--home #progress > .meter:first-of-type .bar { height: 24px; }
+}
