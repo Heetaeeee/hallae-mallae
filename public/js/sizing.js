@@ -296,12 +296,37 @@ if (slot) {
         seen.add(parent.id);
         const all = own.filter((k) => k.parentId === parent.id);
         const key = `${side}:${parent.id}`;
-        const box = el('details', { className: 'group', open: !collapsed.has(key) },
-          el('summary', {}, el('strong', {}, parent.title), ' ',
-            el('span', { className: 'badge' }, `세부 ${all.length}개 · 확정 ${all.filter((k) => k.hours != null).length} / ${all.length}`)),
-          el('div', { className: 'stack' }, ...list.filter((k) => k.parentId === parent.id).map((k) => cardOf(k, true))));
+        const toggleLabel = el('span', {
+          className: 'group-toggle-label'
+        });
+
+        const box = el('details', {
+          className: 'group',
+          open: !collapsed.has(key)
+        },
+          el('summary', {},
+            el('strong', {}, parent.title),
+            toggleLabel,
+            el('span', { className: 'badge group-count' },
+              `세부 ${all.length}개 · 확정 ${all.filter((k) => k.hours != null).length} / ${all.length}`)
+          ),
+          el('div', { className: 'stack' },
+            ...list.filter((k) => k.parentId === parent.id)
+              .map((k) => cardOf(k, true)))
+        );
+
+        const updateToggleLabel = () => {
+          toggleLabel.textContent = box.open
+            ? '세부 작업 접기'
+            : `세부 작업 보기 (${all.length}개)`;
+        };
+
+        updateToggleLabel();
+
         box.addEventListener('toggle', () => {
-          if (box.open) collapsed.delete(key); else collapsed.add(key);
+          updateToggleLabel();
+          if (box.open) collapsed.delete(key);
+          else collapsed.add(key);
           saveCollapsed();
         });
         nodes.push(box);
@@ -312,12 +337,12 @@ if (slot) {
       el('div', { className: 'between' }, el('h3', {}, title), el('span', { className: 'badge' }, String(list.length))),
       ...(list.length ? grouped(list, side) : [el('p', { className: 'sub' }, emptyText)]));
 
-    // 묶음이 있을 때만 "모두 접기 · 모두 펼치기"
+    // 묶음이 있을 때만 "모두 접기 · 모두 보기"
     const setAll = (open) => slot.querySelectorAll('details.group').forEach((d) => { d.open = open; });
     const hasGroups = own.some((t) => tasks.some((p) => p.id === t.parentId));
     const toolbar = hasGroups ? el('div', { className: 'row' },
-      el('button', { className: 'btn btn--quiet btn--s', type: 'button', onclick: () => setAll(false) }, '모두 접기'),
-      el('button', { className: 'btn btn--quiet btn--s', type: 'button', onclick: () => setAll(true) }, '모두 펼치기')) : null;
+      el('button', { className: 'btn btn--quiet btn--s', type: 'button', onclick: () => setAll(false) }, '세부 작업 모두 접기'),
+      el('button', { className: 'btn btn--quiet btn--s', type: 'button', onclick: () => setAll(true) }, '세부 작업 모두 보기')) : null;
 
     // 넓은 화면은 왼쪽 "추정 중" · 오른쪽 "크기 확정", 640px 이하는 위아래 (R6)
     // shortcut: 카드를 통째로 다시 그리고 입력값 · 접힌 묶음만 되살린다 — 커서 위치 · 펼친 수정 기록은 닫힌다. 불편하면 바뀐 카드만 갱신
