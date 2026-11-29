@@ -38,6 +38,7 @@ export function createRecommendRouter(loadDb = loadRoom) {
 
     if (!db) {
       return res.status(404).json({
+        code: 'ROOM_NOT_FOUND',
         error: '방을 찾을 수 없습니다.'
       });
     }

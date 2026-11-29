@@ -10,6 +10,7 @@ export function createRoomContext({
   enabled = () => process.env.ROOMS_ENABLED === '1'
 } = {}) {
   return (req, res, next) => {
+    // 방 기능이 꺼져 있으면 헤더와 관계없이 기본 방을 사용한다.
     if (!enabled()) {
       req.roomCode = store.getDefaultRoomCode();
       return next();
