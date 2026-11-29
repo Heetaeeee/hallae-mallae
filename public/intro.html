@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>함께 정하고, 함께 끝내요 — 할래말래</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="intro-splash.css">
+<link rel="stylesheet" href="purple.css">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+</head>
+<body class="screen-intro">
+<div class="splash" aria-hidden="true">
+  <div class="splash-mark"><span>할</span><span>말</span></div>
+  <p class="splash-name">할래말래</p>
+</div>
+
+<div class="intro-page">
+  <header class="intro-header">
+    <a class="brand" href="intro.html">
+      <img class="brand-logo" src="logo.svg" width="36" height="36" alt="">
+      할래말래
+    </a>
+    <nav class="intro-links" aria-label="소개 메뉴">
+      <a href="#how">함께하는 방법</a>
+      <a class="btn btn--primary" href="enter.html">시작하기 ↗</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="intro-hero">
+      <div>
+        <p class="eyebrow">팀의 다음 한 걸음을, 함께.</p>
+        <h1>팀플, 누가<br>얼마나 할지<br><span>함께 정해요.</span></h1>
+        <p class="intro-copy">
+          막연한 작업은 작게 나누고,<br>
+          각자의 시간을 모아 부담 없이 분배하세요.
+        </p>
+        <div class="intro-actions">
+          <a class="btn btn--primary" href="enter.html">체험 방 둘러보기 ↗</a>
+          <a class="btn" href="enter.html">팀 방으로 들어가기</a>
+        </div>
+        <p class="intro-note">가입 없이, 방 코드와 이름만으로.</p>
+      </div>
+
+      <div class="intro-art">
+        <div class="intro-sample">
+          <div class="between">
+            <strong>우리 팀의 여유</strong>
+            <span class="badge badge--primary">예시</span>
+          </div>
+          <h2>부담을 보고, 함께 결정.</h2>
+
+          <div class="sample-person">
+            <span class="avatar" aria-hidden="true">김</span>
+            <div>
+              <p>김OO</p>
+              <div class="bar bar--100" style="--v:0">
+                <span class="bar-now"></span>
+              </div>
+            </div>
+            <strong>0%</strong>
+          </div>
+
+          <div class="sample-person">
+            <span class="avatar" aria-hidden="true">이</span>
+            <div>
+              <p>이OO</p>
+              <div class="bar bar--100" style="--v:63">
+                <span class="bar-now"></span>
+              </div>
+            </div>
+            <strong>63%</strong>
+          </div>
+
+          <div class="sample-person">
+            <span class="avatar" aria-hidden="true">박</span>
+            <div>
+              <p>박OO · 과부하</p>
+              <div class="bar" style="--v:125">
+                <span class="bar-now"></span>
+              </div>
+            </div>
+            <strong>125%</strong>
+          </div>
+
+          <p class="sample-reason">
+            ↗ 김OO에게 맡기면 예상 부담률 33%<br>
+            최종 선택은 언제나 우리 팀이.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="intro-features" id="how">
+      <h2>나누는 순간부터, <span>함께 끝낼 때까지.</span></h2>
+      <div class="intro-feature-grid">
+        <article class="intro-feature">
+          <span>01 / 작업 정의</span>
+          <h3>큰 일을 작은 일로.</h3>
+          <p>AI의 제안을 참고해<br>함께 할 수 있는 크기로 나눠요.</p>
+        </article>
+        <article class="intro-feature">
+          <span>02 / 시간 추정</span>
+          <h3>눈치 없이, 내 생각대로.</h3>
+          <p>모두 제출한 뒤 공개되는 추정으로<br>서로의 생각을 맞춰요.</p>
+        </article>
+        <article class="intro-feature">
+          <span>03 / 담당자 분배</span>
+          <h3>한 사람에게 몰리지 않게.</h3>
+          <p>예상 부담률과 추천 근거를 보고<br>팀이 담당자를 정해요.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="intro-end">
+      <h2>우리 팀의 첫 작업,<br>지금 같이 나눠볼까요?</h2>
+      <a class="btn btn--primary" href="enter.html">방 만들기 · 체험하기 ↗</a>
+    </section>
+  </main>
+
+  <footer class="intro-footer">
+    <span>할래말래 · 함께 정하고, 함께 끝내요.</span>
+    <span>예상 시간은 참고 자료이며, 최종 결정은 팀이 합니다.</span>
+  </footer>
+</div>
+
+<script>
+try {
+  if (sessionStorage.getItem('purpleSplashSeen')) {
+    document.body.classList.add('no-splash');
+  }
+  sessionStorage.setItem('purpleSplashSeen', '1');
+} catch {}
+</script>
+<script type="module">
+import { updateBrandLinks } from './js/api.js';
+updateBrandLinks();
+</script>
+</body>
+</html>

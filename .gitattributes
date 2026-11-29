@@ -1,0 +1,5 @@
+.gitattributes text eol=lf
+public/*.html text eol=lf
+public/*.css text eol=lf
+public/*.svg text eol=lf
+public/js/*.js text eol=lf
