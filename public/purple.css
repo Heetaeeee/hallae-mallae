@@ -175,3 +175,26 @@ a.btn { display:inline-flex; align-items:center; justify-content:center; text-de
 .group:not([open]) > summary::before {
   content: none;
 }
+/* #84·#85의 홈·분배 배치를 보라색 테마와 함께 적용 */
+@media (min-width: 901px) {
+  .screen-index .page--home {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .screen-load .page--load {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  }
+  .screen-load .page--load > aside {
+    padding-top: calc(18px * 1.5 + var(--s3));
+    align-self: stretch;
+  }
+  .screen-load .page--load #load {
+    position: static;
+    height: 100%;
+  }
+}
+@media (max-width: 900px) {
+  .screen-index .page--home,
+  .screen-load .page--load {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
