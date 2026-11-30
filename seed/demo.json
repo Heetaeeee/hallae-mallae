@@ -49,14 +49,6 @@
       "estimatesRevealed": false, "history": []
     },
     {
-      "_역할": "C 완료 · 지난주 마감",
-      "id": "t5", "title": "중간 보고서 제출", "parentId": null, "status": "DONE", "assigneeId": "d3", "hours": 2,
-      "dueInDays": -7, "createdDaysAgo": 12, "completedDaysAgo": 7,
-      "estimates": { "d1": { "hours": 2, "reason": "" }, "d2": { "hours": 2, "reason": "" }, "d3": { "hours": 2, "reason": "" } },
-      "estimatesRevealed": true,
-      "history": [{ "version": 1, "by": null, "atDaysAgo": 11, "values": { "d1": 2, "d2": 2, "d3": 2 }, "reasons": {}, "median": 2 }]
-    },
-    {
       "_역할": "C 마감 지남 · B 박새빛 과부하 (가능 4시간에 맡은 5시간)",
       "id": "t6", "title": "회의록 정리", "parentId": null, "status": "TODO", "assigneeId": "d3", "hours": 3,
       "dueInDays": -2, "createdDaysAgo": 9, "completedDaysAgo": null,
@@ -79,20 +71,6 @@
       "estimates": { "d1": { "hours": 4, "reason": "편집 포함" }, "d2": { "hours": 3, "reason": "" }, "d3": { "hours": 4, "reason": "" } },
       "estimatesRevealed": true,
       "history": [{ "version": 1, "by": null, "atDaysAgo": 3, "values": { "d1": 4, "d2": 3, "d3": 4 }, "reasons": { "d1": "편집 포함" }, "median": 4 }]
-    },
-    {
-      "_역할": "C 완료 · 최근",
-      "id": "t9", "title": "역할 분담표 만들기", "parentId": null, "status": "DONE", "assigneeId": "d1", "hours": 1,
-      "dueInDays": -1, "createdDaysAgo": 6, "completedDaysAgo": 2,
-      "estimates": { "d1": { "hours": 1, "reason": "" }, "d2": { "hours": 1, "reason": "" }, "d3": { "hours": 1, "reason": "" } },
-      "estimatesRevealed": true,
-      "history": [{ "version": 1, "by": null, "atDaysAgo": 5, "values": { "d1": 1, "d2": 1, "d3": 1 }, "reasons": {}, "median": 1 }]
-    },
-    {
-      "_역할": "A 아직 아무도 추정 안 함 · 마감 없음",
-      "id": "t10", "title": "청중 설문 만들기", "parentId": null, "status": "TODO", "assigneeId": null, "hours": null,
-      "dueInDays": null, "createdDaysAgo": 1, "completedDaysAgo": null,
-      "estimates": {}, "estimatesRevealed": false, "history": []
     },
     {
       "_역할": "A 전원 제출 · 공개됐지만 의견 차이가 커서 아직 크기 확정 전 (작업 정의에서 확정 시연)",

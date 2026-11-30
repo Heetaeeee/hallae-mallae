@@ -19,7 +19,6 @@ const task = (id) => room.tasks.find((t) => t.id === id);
 test('날짜는 만든 날 기준으로 바뀌고 상대 날짜 필드는 남지 않는다', () => {
   assert.equal(task('t7').dueDate, today);
   assert.equal(task('t6').dueDate, '2026-11-24');
-  assert.equal(task('t10').dueDate, null);
   assert.equal(task('s1').completedAt, '2026-11-18T03:00:00.000Z');
   assert.equal(task('s2').estimateHistory[1].at, '2026-11-21T03:00:00.000Z');
   for (const t of room.tasks) {
@@ -59,14 +58,13 @@ test('공개 표시와 크기는 실제 공개 조건과 맞고, 공개된 작�
   }
 });
 
-test('A 시연: 두 명만 낸 블라인드 추정 · 의견 차이가 큰 작업의 조율 기록 · 아무도 안 낸 작업이 있다', () => {
+test('A 시연: 두 명만 낸 블라인드 추정 · 의견 차이가 큰 작업의 조율 기록 · 크기 확정 전인 작업이 있다', () => {
   const blind = estimateSummary(task('s4').estimates, ids, false, room.size);
   assert.equal(blind.revealed, false);
   assert.equal(blind.submittedIds.length, 2);
   assert.equal(task('s2').estimateHistory.length, 2);
   const first = Object.fromEntries(Object.entries(task('s2').estimateHistory[0].values).map(([id, hours]) => [id, { hours }]));
   assert.equal(estimateSummary(first, ids).wideSpread, true); // ver 1 은 의견 차이 표시가 뜨는 값
-  assert.deepEqual(task('t10').estimates, {});
   const open = task('t11'); // 전원이 내서 공개됐지만 아직 크기를 정하지 않은 작업
   assert.equal(estimateSummary(open.estimates, ids, open.estimatesRevealed, room.size).wideSpread, true);
   assert.equal(open.hours, null);
