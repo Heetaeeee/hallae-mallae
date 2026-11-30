@@ -407,7 +407,7 @@ const isParent = (task) => parentIds.has(task.id);
 |---|---|---|---|
 | 공용 | `GET /api/config` | — | `{ roomsEnabled: boolean }` |
 | B | `POST /api/rooms` | `{ name, size }` | `{ code, name, size }`·201 — 정원은 1~20, 일반 방이 200개면 503 |
-| B | `GET /api/rooms/:code` | — | `{ code, name, size, memberCount }` |
+| B | `GET /api/rooms/:code` | — | `{ code, name, size, memberCount, demo }` — `demo` 는 체험 방이면 `true`. 코드로 다시 들어와도 체험 방 안내 · 예시 팀원 골라 추정이 유지됨 (#89) |
 | B | `POST /api/rooms/:code/join` | `{ name }` | `Member`·201 |
 | B | `PATCH /api/rooms/:code` | `{ size }` | `{ code, name, size, memberCount }` — 정원은 팀원 수 이상 20 이하 |
 | A | `POST /api/rooms/demo` | — | `{ code, name, size, members }`·201 — 누를 때마다 체험 방 새로 만듦. 체험 방이 50개면 가장 오래된 것부터 지움 |
@@ -735,7 +735,7 @@ document.addEventListener('data', async (event) => {
 
 | 구분 | 개수 |
 |---|---:|
-| A 기능 | 56 |
+| A 기능 | 57 |
 | B 분배 기능 | 26 |
 | C 기능 | 57 |
 | 방 규칙·변환 | 12 |
@@ -744,8 +744,8 @@ document.addEventListener('data', async (event) => {
 | 공용 방 코드 검사 | 7 |
 | B 방별 부담률·추천 API 통합 | 6 |
 | 체험 방 처음 상태 | 8 |
-| 전체 | 204 |
+| 전체 | 205 |
 
-방 서버 뼈대 테스트 51개, 기존 기능 테스트 139개(A 추정 API 방 단위 5개 · 체험 방 API 6개 · AI 호출 제한 2개 포함), B 방별 부담률·추천 API 통합 테스트 6개, 체험 방 처음 상태 테스트 8개를 합쳐 전체 204개입니다.
+방 서버 뼈대 테스트 51개, 기존 기능 테스트 140개(A 추정 API 방 단위 5개 · 체험 방 API 7개 · AI 호출 제한 2개 포함), B 방별 부담률·추천 API 통합 테스트 6개, 체험 방 처음 상태 테스트 8개를 합쳐 전체 205개입니다.
 
 테스트를 먼저 작성하고 실패를 확인한 뒤 구현합니다. 기능 추가와 병합에 따라 테스트 수가 달라지면 관련 문서도 갱신합니다.

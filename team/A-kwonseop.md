@@ -37,7 +37,7 @@ A-0 ~ A-6 은 모두 `main` 에 들어갔습니다. 단계별 상세 명세와 �
 | A-5 | LLM 호출 `askLlm` — 실패하면 `null`(throw 없음), 키는 헤더로만, 15초 제한(11/20 Google 응답이 9.8 ~ 15초라 8초에서 늘림), 작업 제목만 보냄. `/api/breakdown` 은 500 대신 `fallback`, 저장하지 않음 | `src/lib/llm.js` · `src/routes/breakdown.js` | #44 |
 | A-6 | 세분화 화면 — 나눌 작업을 목록에서 골라(R4) AI 제안이면 노랑 패널 + 체크박스, 실패하면 직접 입력, 고른 작업 아래에 등록(새 상위 작업 없음), 등록 중 잠금 | `public/js/sizing.js` | #44 |
 
-**테스트 56개** — breakdown 13 · estimate 26 · llm 6 · estimates-api 5 · demo-room 6 (11/29 기준, 전체 204개).
+**테스트 57개** — breakdown 13 · estimate 26 · llm 6 · estimates-api 5 · demo-room 7 (12/1 기준, 전체 205개).
 
 ---
 
