@@ -176,16 +176,6 @@ a { color: var(--primary-strong); }
   }
 }
 
-.screen-board .page {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.screen-board aside {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-}
-
 .screen-board .board > section > h3 { padding: 8px 5px; }
 .screen-board #task-form .row { align-items: end; }
 
@@ -507,8 +497,7 @@ a.btn {
 
   .panel, .card { padding: 18px; }
 
-  .board,
-  .screen-board aside {
+  .board {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -4,8 +4,8 @@
   "size": 3,
   "members": [
     { "id": "d1", "name": "김광운", "availableHours": 12 },
-    { "id": "d2", "name": "김비마", "availableHours": 8 },
-    { "id": "d3", "name": "김새빛", "availableHours": 4 }
+    { "id": "d2", "name": "이비마", "availableHours": 8 },
+    { "id": "d3", "name": "박새빛", "availableHours": 4 }
   ],
   "tasks": [
     {
@@ -57,7 +57,7 @@
       "history": [{ "version": 1, "by": null, "atDaysAgo": 11, "values": { "d1": 2, "d2": 2, "d3": 2 }, "reasons": {}, "median": 2 }]
     },
     {
-      "_역할": "C 마감 지남 · B 김새빛 과부하 (가능 4시간에 맡은 5시간)",
+      "_역할": "C 마감 지남 · B 박새빛 과부하 (가능 4시간에 맡은 5시간)",
       "id": "t6", "title": "회의록 정리", "parentId": null, "status": "TODO", "assigneeId": "d3", "hours": 3,
       "dueInDays": -2, "createdDaysAgo": 9, "completedDaysAgo": null,
       "estimates": { "d1": { "hours": 3, "reason": "" }, "d2": { "hours": 2, "reason": "" }, "d3": { "hours": 3, "reason": "녹음 듣고 정리" } },
@@ -93,6 +93,14 @@
       "id": "t10", "title": "청중 설문 만들기", "parentId": null, "status": "TODO", "assigneeId": null, "hours": null,
       "dueInDays": null, "createdDaysAgo": 1, "completedDaysAgo": null,
       "estimates": {}, "estimatesRevealed": false, "history": []
+    },
+    {
+      "_역할": "A 전원 제출 · 공개됐지만 의견 차이가 커서 아직 크기 확정 전 (작업 정의에서 확정 시연)",
+      "id": "t11", "title": "발표 질의응답 준비", "parentId": null, "status": "TODO", "assigneeId": null, "hours": null,
+      "dueInDays": 4, "createdDaysAgo": 3, "completedDaysAgo": null,
+      "estimates": { "d1": { "hours": 1, "reason": "예상 질문 5개만" }, "d2": { "hours": 2, "reason": "" }, "d3": { "hours": 4, "reason": "답변 자료까지 찾아 둠" } },
+      "estimatesRevealed": true,
+      "history": [{ "version": 1, "by": null, "atDaysAgo": 1, "values": { "d1": 1, "d2": 2, "d3": 4 }, "reasons": { "d1": "예상 질문 5개만", "d3": "답변 자료까지 찾아 둠" }, "median": 2 }]
     }
   ]
 }
