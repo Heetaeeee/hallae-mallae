@@ -101,9 +101,11 @@ function cardHead(task, tasks, members, inGroup = false) {
 // ---------- 추정 입력 줄: (누구) · 예상 시간 · 근거 ----------
 
 function estimateForm(task, members, { label, primary, preferIds }) {
-  const me = enteredMember(members);
+  // 체험 방은 혼자 둘러보므로 예시 팀원을 골라 대신 내고 크기 확정까지 해 볼 수 있게 한다. 아직 안 낸 사람을 먼저 고른다
+  const demo = savedRoom()?.demo === true;
+  const me = demo ? null : enteredMember(members);
   const remembered = rememberedMember();
-  const pick = members.some((m) => m.id === remembered) ? remembered : preferIds[0] ?? members[0].id;
+  const pick = demo ? preferIds[0] ?? members[0].id : members.some((m) => m.id === remembered) ? remembered : preferIds[0] ?? members[0].id;
   // name 은 다시 그릴 때 입력값을 되살리는 열쇠, default* 는 "사람이 고친 칸"을 가려내는 기준 (fill 참고)
   const memberSelect = el('select', { name: `${task.id}:who` }, ...members.map((m) => el('option', { value: m.id, defaultSelected: m.id === pick }, m.name)));
   const hours = el('input', { name: `${task.id}:hours`, type: 'number', min: '0.5', step: 'any', required: true, inputMode: 'decimal' });
