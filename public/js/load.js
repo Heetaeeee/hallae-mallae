@@ -426,9 +426,8 @@ function drawCandidates(slot, task, result, members) {
     const button = el(
       'button',
       {
-        className: recommended
-          ? 'btn btn--primary btn--s'
-          : 'btn btn--s',
+        // 추천 후보는 '추천' 배지로 구분하고, 배정 버튼은 모두 같은 색으로 둔다
+        className: 'btn btn--primary btn--s',
         type: 'button'
       },
       '배정'
