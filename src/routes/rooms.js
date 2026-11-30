@@ -92,7 +92,9 @@ export function createRoomsRouter({
       code,
       name: room.name,
       size: room.size,
-      memberCount: room.members.length
+      memberCount: room.members.length,
+      // 코드로 다시 들어와도 체험 방 안내 · 예시 팀원 골라 추정이 유지되게 (#89 리뷰)
+      demo: room.demo === true
     });
   });
 

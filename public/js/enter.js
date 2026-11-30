@@ -31,7 +31,7 @@ function form(fields, label, onSubmit, { primary = true } = {}) {
 }
 
 // 방에 들어가면 기억하고 홈으로
-function enterAs(room, member, demo = false) {
+function enterAs(room, member, demo = room.demo === true) {
   try {
     localStorage.setItem(ROOM_KEY, JSON.stringify({ code: room.code, roomName: room.name, memberId: member.id, memberName: member.name, ...(demo ? { demo: true } : {}) }));
   } catch {
@@ -124,7 +124,7 @@ function showRoom(room, { created = false, demoMembers = null } = {}) {
       pickBox.replaceChildren(el('div', { className: 'row' }, ...members.map((m) => {
         const b = el('button', { className: 'btn', type: 'button' }, m.name);
         b.addEventListener('click', () => {
-          try { enterAs(room, m, Boolean(demoMembers)); } catch (err) { pickError.textContent = err.message; }
+          try { enterAs(room, m, Boolean(demoMembers) || room.demo === true); } catch (err) { pickError.textContent = err.message; }
         });
         return b;
       })));
