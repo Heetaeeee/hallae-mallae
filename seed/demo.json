@@ -81,20 +81,6 @@
       "history": [{ "version": 1, "by": null, "atDaysAgo": 3, "values": { "d1": 4, "d2": 3, "d3": 4 }, "reasons": { "d1": "편집 포함" }, "median": 4 }]
     },
     {
-      "_역할": "C 완료 · 최근",
-      "id": "t9", "title": "역할 분담표 만들기", "parentId": null, "status": "DONE", "assigneeId": "d1", "hours": 1,
-      "dueInDays": -1, "createdDaysAgo": 6, "completedDaysAgo": 2,
-      "estimates": { "d1": { "hours": 1, "reason": "" }, "d2": { "hours": 1, "reason": "" }, "d3": { "hours": 1, "reason": "" } },
-      "estimatesRevealed": true,
-      "history": [{ "version": 1, "by": null, "atDaysAgo": 5, "values": { "d1": 1, "d2": 1, "d3": 1 }, "reasons": {}, "median": 1 }]
-    },
-    {
-      "_역할": "A 아직 아무도 추정 안 함 · 마감 없음",
-      "id": "t10", "title": "청중 설문 만들기", "parentId": null, "status": "TODO", "assigneeId": null, "hours": null,
-      "dueInDays": null, "createdDaysAgo": 1, "completedDaysAgo": null,
-      "estimates": {}, "estimatesRevealed": false, "history": []
-    },
-    {
       "_역할": "A 전원 제출 · 공개됐지만 의견 차이가 커서 아직 크기 확정 전 (작업 정의에서 확정 시연)",
       "id": "t11", "title": "발표 질의응답 준비", "parentId": null, "status": "TODO", "assigneeId": null, "hours": null,
       "dueInDays": 4, "createdDaysAgo": 3, "completedDaysAgo": null,
