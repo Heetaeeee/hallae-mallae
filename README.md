@@ -5,7 +5,7 @@
 
 2026 KW OSS 팀 프로젝트 · team03 · [제안 이슈 #4](https://github.com/kw-hdi-lab/oss2026-project/issues/4)
 
-**바로 써보기 → [https://hallaemallae.duckdns.org](https://hallaemallae.duckdns.org)** (팀 방 · 입장 코드 켜짐, 체험 방으로 바로 둘러보기 가능) · 사용 방법은 아래 [사용 방법](#사용-방법) 절
+**바로 써보기 → [https://hallaemallae.duckdns.org/intro.html](https://hallaemallae.duckdns.org/intro.html)** (팀 방 · 입장 코드 켜짐, 체험 방으로 바로 둘러보기 가능) · 화면은 아래 [화면](#화면), 사용 방법은 [사용 방법](#사용-방법) 절
 
 ---
 
@@ -14,6 +14,18 @@
 - **문제** — 팀 프로젝트에서는 팀원마다 쓸 수 있는 시간과 이미 맡은 일이 다릅니다. 새 작업이 생기거나 기존 작업이 밀리면 특정 팀원에게 일이 몰리고, 누가 얼마나 했는지를 두고 불만이 생깁니다.
 - **해결** — 팀원의 가능한 시간과 작업을 한 화면에 저장해 두고, **작업 부담률을 자동 계산**합니다. 새 작업을 넣으면 **맡았을 때 예상 부담률이 가장 낮은 팀원을 추천**합니다. 작업이 추가 · 완료될 때마다 숫자가 다시 계산됩니다.
 - **공정하게** — 작업량은 누군가 혼자 정하지 않습니다. **각자 따로 추정 → 전원 제출 후 동시 공개 → 팀이 확정**합니다. 추천은 참고 자료이고, **최종 담당자는 팀이 정합니다.**
+
+## 화면
+
+체험 방(예시 팀 3명 · 전체 작업 11개, 상위 작업을 제외한 진행률 계산 대상 10개)으로 찍은 화면입니다. 들어가지 않아도 어떤 서비스인지 볼 수 있게 두었습니다.
+
+| 소개 | 입장 |
+|---|---|
+| ![소개 화면](docs/screens/intro.png) | ![입장 화면 — 방 코드 · 새 방 · 체험 방](docs/screens/enter.png) |
+| **홈** — 진행률 · 팀원별 맡은 시간 · 완료 작업 비중 | **등록 · 진행** — 작업 등록과 할 일 · 진행 중 · 완료 보드 |
+| ![홈 화면](docs/screens/home.png) | ![등록 · 진행 화면](docs/screens/board.png) |
+| **작업 정의** — AI로 나누기 · 블라인드 추정 | **분배** — 담당자 추천 · 팀원별 부담률 |
+| ![작업 정의 화면](docs/screens/sizing.png) | ![분배 화면](docs/screens/load.png) |
 
 ## 풀려는 문제
 
@@ -149,7 +161,7 @@ xychart-beta
 | 서버 | Node.js 22.9+ · Express |
 | 프론트엔드 | HTML / CSS / JavaScript (프레임워크 없음) |
 | 저장 | 서버의 JSON 파일 (`data/db.json`). 입장 코드를 켜면 방별로 나눠 저장 |
-| 배포 | [hallaemallae.duckdns.org](https://hallaemallae.duckdns.org) — AWS EC2 · Docker · nginx(HTTPS, Let's Encrypt), `ROOMS_ENABLED=1`, 매일 데이터 백업 — [배포 기록](team/DEPLOY.md) |
+| 배포 | [hallaemallae.duckdns.org](https://hallaemallae.duckdns.org/intro.html) — AWS EC2 · Docker · nginx(HTTPS, Let's Encrypt), `ROOMS_ENABLED=1`, 매일 데이터 백업 — [배포 기록](team/DEPLOY.md) |
 | AI | 서버에서 LLM API 호출 (Google Gemini 무료 등급) |
 | 테스트 | Node 내장 테스트 러너 (`node --test`) |
 
@@ -287,6 +299,7 @@ public/
   style.css            공용 스타일
   js/                  api.js · board.js · load.js · sizing.js · enter.js
 seed/demo.json         체험 방 처음 상태
+docs/screens/          README 화면 사진
 Dockerfile             배포용 이미지
 test/                  단위 테스트
 team/                  역할 분담 · 개인별 지침서
