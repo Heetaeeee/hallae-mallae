@@ -67,6 +67,9 @@ test('A 시연: 두 명만 낸 블라인드 추정 · 의견 차이가 큰 작�
   const first = Object.fromEntries(Object.entries(task('s2').estimateHistory[0].values).map(([id, hours]) => [id, { hours }]));
   assert.equal(estimateSummary(first, ids).wideSpread, true); // ver 1 은 의견 차이 표시가 뜨는 값
   assert.deepEqual(task('t10').estimates, {});
+  const open = task('t11'); // 전원이 내서 공개됐지만 아직 크기를 정하지 않은 작업
+  assert.equal(estimateSummary(open.estimates, ids, open.estimatesRevealed, room.size).wideSpread, true);
+  assert.equal(open.hours, null);
   assert.ok(room.tasks.some((t) => t.parentId === 'p1'));
 });
 
