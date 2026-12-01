@@ -41,6 +41,7 @@ function browser() {
   let stored = JSON.stringify(firstRoom);
   let reloads = 0;
   const windowEvents = new Map();
+  const documentEvents = new Map();
   const nodes = new Map();
 
   function element() {
@@ -69,7 +70,9 @@ function browser() {
     querySelectorAll() {
       return [];
     },
-    addEventListener() {},
+    addEventListener(type, callback) {
+      documentEvents.set(type, callback);
+    },
     dispatchEvent() {}
   };
 
@@ -122,6 +125,9 @@ function browser() {
     },
     storage(key = 'hallae:room') {
       windowEvents.get('storage')({ key });
+    },
+    data(detail) {
+      return documentEvents.get('data')({ detail });
     },
     reloads() {
       return reloads;
@@ -278,4 +284,125 @@ test('정원 저장은 이전 조회를 무효화하고 저장 중 새 조회를
   assert.equal(b.run('roomSize'), 2);
   assert.equal(b.run('memberCount'), 2);
   assert.equal(b.run('sizeSaving'), false);
+});
+
+test('본인이 삭제된 뒤 늦은 정원 응답이 와도 방 코드가 있는 입장 화면을 유지한다', async () => {
+  const b = browser();
+  const pending = deferred();
+
+  b.context.fetch = () => pending.promise;
+
+  b.run(`
+    config = Promise.resolve(true);
+    refresh = async () => {};
+    showRoomBar = () => {};
+
+    const originalLoadSize = loadSize;
+    let pendingSize;
+    loadSize = (code) => (pendingSize = originalLoadSize(code));
+
+    start();
+  `);
+
+  await b.data({ members: [], tasks: [] });
+
+  assert.equal(
+    b.context.location.href,
+    'enter.html?code=AAAAAA'
+  );
+
+  pending.resolve(response({ size: 2, memberCount: 0 }));
+  await b.run('pendingSize');
+
+  assert.equal(b.saved(), null);
+  assert.equal(b.reloads(), 0);
+  assert.equal(
+    b.context.location.href,
+    'enter.html?code=AAAAAA'
+  );
+});
+
+test('나가기 뒤 늦은 응답이 와도 새로고침으로 이동을 덮지 않는다', async () => {
+  const b = browser();
+  const pending = deferred();
+
+  b.context.fetch = () => pending.promise;
+
+  b.run(`
+    let pendingSize;
+    const originalLoadSize = loadSize;
+    loadSize = (code) => (pendingSize = originalLoadSize(code));
+
+    let capturedBar;
+    document.querySelector('header .nav').after = (bar) => {
+      capturedBar = bar;
+    };
+
+    showRoomBar(savedRoom());
+  `);
+
+  b.run(
+    "capturedBar.children[0].children[1].events.get('click')()"
+  );
+
+  pending.resolve(response({ size: 3, memberCount: 3 }));
+  await b.run('pendingSize');
+
+  assert.equal(b.saved(), null);
+  assert.equal(b.reloads(), 0);
+  assert.equal(b.context.location.href, 'enter.html');
+});
+
+test('방 오류로 이동한 뒤 다른 응답이 늦게 와도 새로고침하지 않는다', async () => {
+  const b = browser();
+  const pending = deferred();
+
+  b.context.fetch = (path) => path === '/api/tasks'
+    ? Promise.resolve(response({
+      code: 'ROOM_NOT_FOUND',
+      error: '방을 찾을 수 없습니다.'
+    }, false))
+    : pending.promise;
+
+  const oldRequest = b.run("api('/api/members')");
+  const rejected = assert.rejects(oldRequest);
+
+  await assert.rejects(
+    b.run("api('/api/tasks')"),
+    /방을 찾을 수 없습니다/
+  );
+
+  pending.resolve(response([]));
+  await rejected;
+
+  assert.equal(b.saved(), null);
+  assert.equal(b.reloads(), 0);
+  assert.equal(b.context.location.href, 'enter.html');
+});
+
+test('입장 화면은 다른 탭의 방 변경·나가기에도 입력과 API 사용을 유지한다', async () => {
+  const b = browser();
+
+  b.context.location.pathname = '/enter.html';
+  b.run("document.querySelector('#room-name').value = '작성 중'");
+
+  b.setRoom(secondRoom);
+  b.storage();
+
+  await assert.doesNotReject(
+    b.run("api('/api/rooms/BBBBBB')")
+  );
+
+  b.setRoom(null);
+  b.storage(null);
+
+  await assert.doesNotReject(
+    b.run("api('/api/config')")
+  );
+
+  assert.equal(b.reloads(), 0);
+  assert.equal(
+    b.run("document.querySelector('#room-name').value"),
+    '작성 중'
+  );
 });

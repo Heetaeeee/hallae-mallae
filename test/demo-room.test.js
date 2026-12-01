@@ -9,6 +9,7 @@ import express from 'express';
 
 import { createStore } from '../src/lib/store.js';
 import { createDemoRouter } from '../src/routes/demo.js';
+import { createRoomsRouter } from '../src/routes/rooms.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date('2026-11-26T03:00:00.000Z');
@@ -109,4 +110,18 @@ test('체험 방이 상한에 닿으면 가장 오래된 체험 방부터 지운
   const newest = store.createDemoRoom(room(ago(1000)), now);
   assert.equal(store.loadRoom(oldest.code), null);
   for (const code of [middle.code, newest.code, team.code]) assert.ok(store.loadRoom(code), code);
+});
+
+test('GET /api/rooms/:code 는 체험 방인지 알려 준다 — 코드로 다시 들어와도 체험 방 안내 · 팀원 고르기가 유지되게 (#89 리뷰)', async (t) => {
+  const { store } = setup(t);
+  const demo = store.createDemoRoom(room(now.toISOString()), now);
+  const team = store.createRoom({ name: '우리 팀', size: 3 });
+  const app = express();
+  app.use('/api/rooms', createRoomsRouter({ store, enabled: () => true }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const get = async (code) => (await fetch(`http://127.0.0.1:${server.address().port}/api/rooms/${code}`)).json();
+  assert.equal((await get(demo.code)).demo, true);
+  assert.equal((await get(team.code)).demo, false);
 });

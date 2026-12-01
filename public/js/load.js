@@ -217,7 +217,7 @@ function drawRecommendations(tasks, members) {
 
     const recommendButton = el(
       'button',
-      { className: 'btn', type: 'button' },
+      { className: 'btn', type: 'button', ariaExpanded: 'false' },
       '담당자 추천'
     );
 
@@ -281,6 +281,15 @@ function drawRecommendations(tasks, members) {
     );
 
     recommendButton.addEventListener('click', async () => {
+      // 결과가 열려 있으면 접는다. 다시 누르면 바뀐 부담률로 새로 추천한다
+      if (resultBox.childElementCount > 0) {
+        resultBox.replaceChildren();
+        shownFor.delete(task.id);
+        recommendButton.textContent = '담당자 추천';
+        recommendButton.ariaExpanded = 'false';
+        return;
+      }
+
       recommendButton.disabled = true;
       recommendButton.textContent = '추천 계산 중…';
       errorBox.textContent = '';
@@ -299,8 +308,10 @@ function drawRecommendations(tasks, members) {
       } catch (error) {
         errorBox.textContent = error.message;
       } finally {
+        const open = resultBox.childElementCount > 0;
         recommendButton.disabled = false;
-        recommendButton.textContent = '담당자 추천';
+        recommendButton.textContent = open ? '추천 접기' : '담당자 추천';
+        recommendButton.ariaExpanded = String(open);
       }
     });
 
@@ -415,9 +426,8 @@ function drawCandidates(slot, task, result, members) {
     const button = el(
       'button',
       {
-        className: recommended
-          ? 'btn btn--primary btn--s'
-          : 'btn btn--s',
+        // 추천 후보는 '추천' 배지로 구분하고, 배정 버튼은 모두 같은 색으로 둔다
+        className: 'btn btn--primary btn--s',
         type: 'button'
       },
       '배정'

@@ -20,8 +20,31 @@ const roomIdentity = (room) => JSON.stringify([
 const pageRoomIdentity = roomIdentity(savedRoom());
 let roomContextChanged = false;
 
+// 현재 탭에서 직접 방을 떠날 때는 늦은 응답이 이동을 덮지 않게 한다.
+function leaveRoom(href) {
+  roomContextChanged = true;
+  latest += 1;
+  sizeRequest += 1;
+
+  try {
+    localStorage.removeItem(ROOM_KEY);
+  } catch {
+    // 지우지 못해도 입장 화면에서 다시 고를 수 있다.
+  }
+
+  location.href = href;
+}
+
 // 다른 탭에서 방·참여자가 바뀌면 이전 화면의 요청과 응답을 사용하지 않는다.
 function assertRoomContext() {
+  // 입장 화면은 다른 탭의 방 데이터를 표시하지 않으므로 입력을 유지한다.
+  if (
+    !roomContextChanged &&
+    location.pathname.endsWith('enter.html')
+  ) {
+    return;
+  }
+
   if (
     !roomContextChanged &&
     roomIdentity(savedRoom()) === pageRoomIdentity
@@ -66,6 +89,7 @@ const NEEDS_ROOM = new Set([
 
 export async function api(path, options) {
   assertRoomContext();
+
   const room = savedRoom();
   const res = await fetch(path, {
     ...options,
@@ -90,12 +114,7 @@ export async function api(path, options) {
       !path.startsWith('/api/rooms') &&
       !location.pathname.endsWith('enter.html')
     ) {
-      try {
-        localStorage.removeItem(ROOM_KEY);
-      } catch {
-        // 지우지 못해도 입장 화면에서 다시 고르면 된다.
-      }
-      location.href = 'enter.html';
+      leaveRoom('enter.html');
     }
 
     throw new Error(data.error ?? '요청을 처리하지 못했습니다.');
@@ -260,12 +279,7 @@ function showRoomBar(room) {
   });
 
   leave.addEventListener('click', () => {
-    try {
-      localStorage.removeItem(ROOM_KEY);
-    } catch {
-      // 지우지 못해도 입장 화면에서 다시 고르면 된다.
-    }
-    location.href = 'enter.html';
+    leaveRoom('enter.html');
   });
 
   const text = make('span', {
@@ -382,12 +396,7 @@ export function start() {
     }
 
     // 내가 팀원 목록에서 지워졌으면 해당 방의 입장 화면으로 이동한다.
-    try {
-      localStorage.removeItem(ROOM_KEY);
-    } catch {
-      // 입장 화면에서 다시 고를 수 있다.
-    }
-    location.href = `enter.html?code=${encodeURIComponent(room.code)}`;
+    leaveRoom(`enter.html?code=${encodeURIComponent(room.code)}`);
   });
 
   const load = () => refresh().catch((error) => {

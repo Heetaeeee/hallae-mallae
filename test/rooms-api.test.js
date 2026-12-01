@@ -169,7 +169,8 @@ test('소문자 방 코드로 조회해도 같은 방을 찾고 내부 데이터
       code: room.code,
       name: '조회 방',
       size: 3,
-      memberCount: 1
+      memberCount: 1,
+      demo: false
     });
   });
 });
