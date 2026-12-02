@@ -11,6 +11,68 @@ export function savedRoom() {
   }
 }
 
+// 이름 변경과 구분해 방 코드·팀원 ID로 현재 화면의 참여 정보를 구분한다.
+const roomIdentity = (room) => JSON.stringify([
+  room?.code ?? null,
+  room?.memberId ?? null
+]);
+
+const pageRoomIdentity = roomIdentity(savedRoom());
+let roomContextChanged = false;
+
+// 현재 탭에서 직접 방을 떠날 때는 늦은 응답이 이동을 덮지 않게 한다.
+function leaveRoom(href) {
+  roomContextChanged = true;
+  latest += 1;
+  sizeRequest += 1;
+
+  try {
+    localStorage.removeItem(ROOM_KEY);
+  } catch {
+    // 지우지 못해도 입장 화면에서 다시 고를 수 있다.
+  }
+
+  location.href = href;
+}
+
+// 다른 탭에서 방·참여자가 바뀌면 이전 화면의 요청과 응답을 사용하지 않는다.
+function assertRoomContext() {
+  // 입장 화면은 다른 탭의 방 데이터를 표시하지 않으므로 입력을 유지한다.
+  if (
+    !roomContextChanged &&
+    location.pathname.endsWith('enter.html')
+  ) {
+    return;
+  }
+
+  if (
+    !roomContextChanged &&
+    roomIdentity(savedRoom()) === pageRoomIdentity
+  ) {
+    return;
+  }
+
+  if (!roomContextChanged) {
+    roomContextChanged = true;
+    latest += 1;
+    sizeRequest += 1;
+    location.reload();
+  }
+
+  throw new Error('다른 탭에서 참여 정보가 바뀌어 화면을 다시 불러옵니다.');
+}
+
+window.addEventListener('storage', (event) => {
+  // localStorage.clear()는 key가 null이다.
+  if (event.key !== ROOM_KEY && event.key !== null) return;
+
+  try {
+    assertRoomContext();
+  } catch {
+    // 새 참여 정보로 화면을 다시 불러오는 동안 이전 화면은 사용하지 않는다.
+  }
+});
+
 // 저장된 방이 있으면 로고로 홈에 돌아간다.
 export function updateBrandLinks() {
   const href = savedRoom()?.code ? './' : 'intro.html';
@@ -26,6 +88,8 @@ const NEEDS_ROOM = new Set([
 ]);
 
 export async function api(path, options) {
+  assertRoomContext();
+
   const room = savedRoom();
   const res = await fetch(path, {
     ...options,
@@ -40,6 +104,9 @@ export async function api(path, options) {
 
   const data = await res.json().catch(() => ({}));
 
+  // 요청 중 참여 정보가 바뀌었으면 이전 응답으로 화면이나 저장값을 변경하지 않는다.
+  assertRoomContext();
+
   if (!res.ok) {
     // 입장 화면과 방 API 자체의 오류는 자동 이동하지 않고 표시한다.
     if (
@@ -47,12 +114,7 @@ export async function api(path, options) {
       !path.startsWith('/api/rooms') &&
       !location.pathname.endsWith('enter.html')
     ) {
-      try {
-        localStorage.removeItem(ROOM_KEY);
-      } catch {
-        // 지우지 못해도 입장 화면에서 다시 고르면 된다.
-      }
-      location.href = 'enter.html';
+      leaveRoom('enter.html');
     }
 
     throw new Error(data.error ?? '요청을 처리하지 못했습니다.');
@@ -103,6 +165,10 @@ const make = (tag, props, ...children) => {
 let roomSize = null;
 let memberCount = null;
 let sizeInput = null;
+
+// 정원 조회의 마지막 요청만 반영하고, 저장 중에는 조회 반영을 막는다.
+let sizeRequest = 0;
+let sizeSaving = false;
 
 function drawSize() {
   const box = document.querySelector('#room-size');
@@ -171,22 +237,33 @@ function sizeEditor(code) {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+
+    if (sizeSaving) return;
+
+    sizeSaving = true;
+    sizeRequest += 1;
     save.disabled = true;
     error.textContent = '';
 
     try {
-      // 저장 후 공개 조건과 최신 데이터를 다시 확인한다.
-      roomSize = (await api(`/api/rooms/${encodeURIComponent(code)}`, {
+      const updated = await api(`/api/rooms/${encodeURIComponent(code)}`, {
         method: 'PATCH',
         body: { size: input.valueAsNumber }
-      })).size;
+      });
+
+      roomSize = updated.size;
+      memberCount = updated.memberCount;
 
       drawSize();
       toggle(false);
+
+      // 저장 완료 후 시작한 조회는 새 정원을 반영할 수 있다.
+      sizeSaving = false;
       await refresh();
     } catch (err) {
       error.textContent = err.message;
     } finally {
+      sizeSaving = false;
       save.disabled = false;
     }
   });
@@ -202,12 +279,7 @@ function showRoomBar(room) {
   });
 
   leave.addEventListener('click', () => {
-    try {
-      localStorage.removeItem(ROOM_KEY);
-    } catch {
-      // 지우지 못해도 입장 화면에서 다시 고르면 된다.
-    }
-    location.href = 'enter.html';
+    leaveRoom('enter.html');
   });
 
   const text = make('span', {
@@ -238,15 +310,28 @@ function showRoomBar(room) {
 
 // 팀원 삭제나 다른 참여자의 정원 변경을 반영한다.
 async function loadSize(code) {
-  const r = await api(`/api/rooms/${encodeURIComponent(code)}`);
+  if (sizeSaving) return;
 
-  if (sizeInput && sizeInput.value === String(roomSize)) {
-    sizeInput.value = r.size;
+  const request = ++sizeRequest;
+
+  try {
+    const r = await api(`/api/rooms/${encodeURIComponent(code)}`);
+
+    // 이전 조회나 정원 저장 전에 시작한 조회는 무시한다.
+    if (request !== sizeRequest) return;
+
+    if (sizeInput && sizeInput.value === String(roomSize)) {
+      sizeInput.value = r.size;
+    }
+
+    roomSize = r.size;
+    memberCount ??= r.memberCount;
+    drawSize();
+  } catch (error) {
+    // 오래된 요청의 실패가 최신 화면의 버튼까지 숨기지 않게 한다.
+    if (request !== sizeRequest) return;
+    throw error;
   }
-
-  roomSize = r.size;
-  memberCount ??= r.memberCount;
-  drawSize();
 }
 
 function showConfigError(error) {
@@ -281,6 +366,14 @@ export function start() {
     const on = await roomsEnabled().catch(() => false);
     if (!on) return;
 
+    // 기다리는 동안 다른 탭에서 방이 바뀌었다면 이전 방 정보로 저장하지 않는다.
+    if (
+      roomContextChanged ||
+      roomIdentity(savedRoom()) !== pageRoomIdentity
+    ) {
+      return;
+    }
+
     memberCount = detail.members.length;
     drawSize();
     loadSize(room.code).catch(() => {});
@@ -303,12 +396,7 @@ export function start() {
     }
 
     // 내가 팀원 목록에서 지워졌으면 해당 방의 입장 화면으로 이동한다.
-    try {
-      localStorage.removeItem(ROOM_KEY);
-    } catch {
-      // 입장 화면에서 다시 고를 수 있다.
-    }
-    location.href = `enter.html?code=${encodeURIComponent(room.code)}`;
+    leaveRoom(`enter.html?code=${encodeURIComponent(room.code)}`);
   });
 
   const load = () => refresh().catch((error) => {
