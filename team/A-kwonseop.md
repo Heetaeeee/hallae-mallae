@@ -4,9 +4,9 @@
 
 | | 맡는 것 |
 |---|---|
-| **화면** | AI 세분화 제안 패널, 블라인드 추정 패널 — `public/js/sizing.js` |
+| **화면** | AI 세분화 제안 패널, 블라인드 추정 패널 — `public/js/sizing.js` · 입장 화면 — `public/enter.html` · `public/js/enter.js` |
 | **계산 규칙** | AI 응답 검사(`breakdown`), 추정 요약(`estimate`) |
-| **서버 API** | `POST /api/breakdown` · `POST /api/tasks/:id/estimates` · `GET /api/estimates` |
+| **서버 API** | `POST /api/breakdown` · `POST /api/tasks/:id/estimates` · `GET /api/estimates` · `POST /api/rooms/demo` |
 | **공용** | LLM 호출 `src/lib/llm.js`, 공용 스타일 `public/style.css` · [디자인 가이드](DESIGN.md) |
 
 **안 맡는 것:** 부담률 · 담당자 추천과 근거 문장(박지호), 팀원 · 작업 등록과 진행률(우희태)
@@ -23,357 +23,97 @@
 
 ---
 
-## 개발 순서
+## 완료한 것 — 요약
 
-| 순서 | 할 일 | 기다리는 것 | 완료 기준 |
+A-0 ~ A-6 은 모두 `main` 에 들어갔습니다. 단계별 상세 명세와 테스트 코드는 [11/20 이전 버전](https://github.com/Heetaeeee/hallae-mallae/blob/14ab6a0/team/A-kwonseop.md)에 남아 있습니다.
+
+| 단계 | 만든 것 · 핵심 규칙 | 파일 | PR |
 |---|---|---|---|
-| A-0 | `style.css` — 목업의 "공용 스타일" 블록을 옮김 | 없음 | C의 네 페이지(`index` · `board` · `sizing` · `load.html`)가 불러오면 목업과 같은 모양 |
-| A-1 | `breakdown.js` + 테스트 | 없음 | 아래 테스트 통과 |
-| A-2 | `estimate.js` + 테스트 | 없음 | 아래 테스트 통과 |
-| A-3 | `routes/estimates.js` | B의 스캐폴드 · store | 전원 제출 전 응답에 값이 없음 |
-| A-4 | 추정 화면 (`sizing.html` 의 `#sizing`) | C의 `sizing.html` 뼈대 · `PATCH /api/tasks/:id` | 제출 → 공개 → 고치기(수정 기록) → 확정까지 눌러짐 (#29 병합) |
-| A-5 | `llm.js` + `routes/breakdown.js` | B의 스캐폴드 | 키를 비워도 200 + `fallback` |
-| A-6 | 세분화 화면 (`sizing.html` 의 `#breakdown`) | C의 `POST /api/tasks` | AI가 꺼져도 직접 입력으로 등록 |
-| A-7 | 실패 경로 점검, 프롬프트 다듬기 | 전체 | 아래 점검표 |
+| A-0 | 공용 스타일 — 토큰 두 층(원시값 · 뜻), 공용 부품 | `public/style.css` | #5 |
+| A-1 | AI 응답 검사 `parseSubtasks` — JSON 배열만 읽음, 번호 · 시간 표기 제거, 빈 값 · 40자 초과 · 중복 · 상위 제목 버림, 최대 7개 | `src/lib/breakdown.js` | #6 · #44 |
+| A-2 | 추정 요약 `estimateSummary` — 전원 제출 전에는 값 · 근거 · 중앙값을 담지 않음, 중앙값, 최댓값 ≥ 최솟값 × 2 면 `의견 차이 큼`, 한 번 공개되면 유지, 공개 뒤 수정은 버전으로 쌓음 | `src/lib/estimate.js` | #10 |
+| A-3 | 추정 제출 · 조회 API — 요약만 내보냄, 확정된 작업 재제출 400 | `src/routes/estimates.js` | #10 |
+| A-4 | 추정 화면 — 제출 → 동시 공개 → 고치기(수정 기록) → 크기 확정, 상위 작업 제외 | `public/js/sizing.js` | #29 · #35 |
+| A-5 | LLM 호출 `askLlm` — 실패하면 `null`(throw 없음), 키는 헤더로만, 15초 제한(11/20 Google 응답이 9.8 ~ 15초라 8초에서 늘림), 작업 제목만 보냄. `/api/breakdown` 은 500 대신 `fallback`, 저장하지 않음 | `src/lib/llm.js` · `src/routes/breakdown.js` | #44 |
+| A-6 | 세분화 화면 — 나눌 작업을 목록에서 골라(R4) AI 제안이면 노랑 패널 + 체크박스, 실패하면 직접 입력, 고른 작업 아래에 등록(새 상위 작업 없음), 등록 중 잠금 | `public/js/sizing.js` | #44 |
 
-A-1 · A-2는 아무것도 기다리지 않습니다. `package.json` 이 없어도 `node --test` 로 돌아갑니다 (Node 22 이상에서는 `node --test test/` 처럼 폴더를 주면 실패합니다).
-
-**커밋은 표의 한 줄이 한 커밋 이상입니다.** 규칙 · 테스트 · API · 화면을 한 커밋에 섞지 않습니다. 예: `Test: AI 응답 검사 케이스 추가` → `Feat: AI 응답에서 제목 배열만 추출` → `Feat: 세부 작업 제안 API 추가` → `Feat: 세분화 제안 체크박스 화면`.
-
----
-
-## A-1. `src/lib/breakdown.js` — AI 응답 검사
-
-**파일:** `src/lib/breakdown.js`, `test/breakdown.test.js`
-
-LLM은 시킨 형식을 안 지킵니다. JSON 앞뒤에 말을 붙이고, 번호를 달고, 같은 항목을 두 번 쓰고, "3시간" 같은 숫자를 끼워 넣습니다. 서버가 걸러서 **깨끗한 제목 배열만** 내보냅니다.
-
-```js
-// LLM이 돌려준 원문 문자열 → 제목 배열. 못 읽으면 빈 배열.
-export function parseSubtasks(raw, parentTitle)
-```
-
-| 상황 | 결과 |
-|---|---|
-| 원문 안에서 첫 `[` 부터 마지막 `]` 까지를 JSON으로 읽는다 | 앞뒤 설명 문장 · 코드 펜스는 무시 |
-| JSON이 아니거나 배열이 아니다 | `[]` |
-| 문자열이 아닌 원소 | 버린다 |
-| 앞뒤 공백, 앞의 번호 · 글머리표 (`1.` `-` `•`) | 떼어낸다 |
-| 제목에 섞인 시간 표기 (`(3시간)` · `2h` · `30분`) | 떼어낸다. 크기는 팀이 추정하므로 AI 의 숫자를 남기지 않는다. `10장` · `2주차` 같은 다른 숫자는 그대로. 단위 바로 뒤에 글자가 이어지면(`30분량` · `2시간표`) 단어의 일부라 지우지 않는다 |
-| 빈 문자열, 40자 초과 | 버린다 |
-| 상위 작업 제목과 같은 것, 서로 중복 | 한 번만 남기고 버린다 |
-| 7개 초과 | 앞에서 7개만 |
-
-**먼저 쓸 테스트 — 이게 스펙입니다.**
-
-```js
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { parseSubtasks } from '../src/lib/breakdown.js';
-
-test('JSON 배열을 제목 배열로 읽는다', () => {
-  assert.deepEqual(parseSubtasks('["발표 자료 제작","발표 대본 작성"]', '발표 준비'),
-    ['발표 자료 제작', '발표 대본 작성']);
-});
-test('앞뒤 설명과 코드 펜스를 무시한다', () => {
-  assert.deepEqual(parseSubtasks('네, 제안합니다.\n```json\n["자료 조사"]\n```', '보고서'),
-    ['자료 조사']);
-});
-test('JSON이 아니면 빈 배열', () => {
-  assert.deepEqual(parseSubtasks('죄송합니다', '보고서'), []);
-});
-test('배열이 아니면 빈 배열', () => {
-  assert.deepEqual(parseSubtasks('{"a":1}', '보고서'), []);
-});
-test('문자열이 아닌 원소는 버린다', () => {
-  assert.deepEqual(parseSubtasks('["자료 조사", 3, null]', '보고서'), ['자료 조사']);
-});
-test('번호와 공백을 떼어낸다', () => {
-  assert.deepEqual(parseSubtasks('["1. 자료 조사 ", "- 초안 작성"]', '보고서'),
-    ['자료 조사', '초안 작성']);
-});
-test('빈 문자열과 40자 초과는 버린다', () => {
-  assert.deepEqual(parseSubtasks(JSON.stringify(['', '가'.repeat(41), '초안 작성']), '보고서'),
-    ['초안 작성']);
-});
-test('중복과 상위 작업 제목은 버린다', () => {
-  assert.deepEqual(parseSubtasks('["보고서","초안 작성","초안 작성"]', '보고서'), ['초안 작성']);
-});
-test('7개까지만 남긴다', () => {
-  const raw = JSON.stringify(Array.from({ length: 10 }, (_, i) => `작업 ${i}`));
-  assert.equal(parseSubtasks(raw, '보고서').length, 7);
-});
-test('제목에 섞인 시간 표기는 떼어낸다 — 숫자는 AI 를 거치지 않는다', () => {
-  assert.deepEqual(parseSubtasks('["대본 작성 (3시간)","자료 조사 2h","발표 연습 30분","2차 리허설"]', '발표 준비'),
-    ['대본 작성', '자료 조사', '발표 연습', '2차 리허설']);
-});
-test('시간 단위가 단어의 일부면 지우지 않는다', () => {
-  assert.deepEqual(parseSubtasks('["30분량 자료 검토","2시간표 비교","3hours","10h작업"]', '보고서'),
-    ['30분량 자료 검토', '2시간표 비교', '10h작업']);
-});
-```
-
----
-
-## A-2. `src/lib/estimate.js` — 블라인드 추정 요약
-
-**파일:** `src/lib/estimate.js`, `test/estimate.test.js`
-
-```js
-// estimates: { 팀원 id: { hours, reason } }
-// 전원이 내기 전에는 values · reasons 를 담지 않는다
-// wasRevealed: 작업의 estimatesRevealed. 이미 한 번 공개된 작업이면 true
-export function estimateSummary(estimates, memberIds, wasRevealed = false)
-// → { revealed: false, submittedIds }
-// → { revealed: true, submittedIds, values, reasons, median, wideSpread }
-
-// 공개된 뒤의 값을 버전으로 쌓는다. 공개 전(revealed: false)이거나 앞 버전과 값 · 근거가 같으면 history 를 그대로 돌려준다
-// by: 이 버전을 만든 팀원 id. 처음 공개(전원 제출)면 null
-export function addVersion(history, summary, by, at)
-// → [...history, { version, by, at, values, reasons, median }]
-```
-
-| 규칙 | |
-|---|---|
-| 공개 조건 | 현재 팀원 **전원**이 제출했을 때만 `revealed: true`. 팀원이 0명이면 `false` |
-| 공개 유지 | 한 번 공개된 작업(`wasRevealed`)은 팀원이 늘어도 `revealed: true` 를 유지한다. 새 팀원의 추정은 내는 즉시 `values` · `median` · `wideSpread` 에 반영 |
-| 탈퇴한 팀원의 값 | `memberIds` 에 없는 id 의 추정은 무시 |
-| 중앙값 | 짝수 개면 가운데 두 값의 평균 |
-| 의견 차이 | 최댓값 ≥ 최솟값 × 2 이면 `wideSpread: true` |
-| 근거 | 공개될 때 추정값과 함께 `reasons` 로 나간다. 근거를 적지 않은 사람은 `reasons` 에 넣지 않는다 |
-| 수정 기록 (버전) | 처음 공개되는 순간 전원의 값을 **ver 1** 로 남긴다. 공개 뒤 누가 값을 고치면(새 팀원의 첫 제출 포함) 앞 버전은 그대로 두고 **고친 사람과 함께 다음 버전**을 쌓는다. 공개 전의 재제출은 블라인드라 기록하지 않는다 |
-
-```js
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { estimateSummary, addVersion } from '../src/lib/estimate.js';
-
-const e = (hours, reason = "") => ({ hours, reason });
-
-test('전원이 내기 전에는 값을 공개하지 않는다', () => {
-  const s = estimateSummary({ m1: e(3) }, ['m1', 'm2']);
-  assert.equal(s.revealed, false);
-  assert.deepEqual(s.submittedIds, ['m1']);
-  assert.equal('values' in s, false);
-  assert.equal('median' in s, false);
-});
-test('전원이 내면 값과 중앙값을 공개한다', () => {
-  const s = estimateSummary({ m1: e(3), m2: e(4), m3: e(8) }, ['m1', 'm2', 'm3']);
-  assert.equal(s.revealed, true);
-  assert.deepEqual(s.values, { m1: 3, m2: 4, m3: 8 });
-  assert.equal(s.median, 4);
-});
-test('짝수 개면 가운데 두 값의 평균', () => {
-  assert.equal(estimateSummary({ m1: e(3), m2: e(4) }, ['m1', 'm2']).median, 3.5);
-});
-test('최댓값이 최솟값의 2배 이상이면 의견 차이가 크다', () => {
-  assert.equal(estimateSummary({ m1: e(3), m2: e(6) }, ['m1', 'm2']).wideSpread, true);
-});
-test('차이가 2배 미만이면 wideSpread 는 false', () => {
-  assert.equal(estimateSummary({ m1: e(3), m2: e(4) }, ['m1', 'm2']).wideSpread, false);
-});
-test('팀원이 없으면 공개하지 않는다', () => {
-  assert.equal(estimateSummary({}, []).revealed, false);
-});
-test('팀에 없는 사람의 추정은 무시한다', () => {
-  const s = estimateSummary({ m1: e(3), gone: e(99) }, ['m1']);
-  assert.deepEqual(s.values, { m1: 3 });
-  assert.equal(s.median, 3);
-});
-test("공개되면 근거도 함께 나간다", () => {
-  const s = estimateSummary({ m1: e(3, "슬라이드 10장 기준"), m2: e(8) }, ["m1", "m2"]);
-  assert.deepEqual(s.reasons, { m1: "슬라이드 10장 기준" });
-});
-test("전원이 내기 전에는 근거도 공개하지 않는다", () => {
-  const s = estimateSummary({ m1: e(3, "슬라이드 10장 기준") }, ["m1", "m2"]);
-  assert.equal("reasons" in s, false);
-});
-test('한 번 공개된 뒤에는 새 팀원이 들어와도 공개를 유지한다', () => {
-  const s = estimateSummary({ m1: e(3), m2: e(4) }, ['m1', 'm2', 'm3'], true);
-  assert.equal(s.revealed, true);
-  assert.deepEqual(s.submittedIds, ['m1', 'm2']);
-  assert.deepEqual(s.values, { m1: 3, m2: 4 });
-  assert.equal(s.median, 3.5);
-});
-test('공개된 뒤 새 팀원이 내면 바로 반영한다', () => {
-  const s = estimateSummary({ m1: e(3), m2: e(4), m3: e(8, '디자인 포함') }, ['m1', 'm2', 'm3'], true);
-  assert.deepEqual(s.values, { m1: 3, m2: 4, m3: 8 });
-  assert.deepEqual(s.reasons, { m3: '디자인 포함' });
-  assert.equal(s.median, 4);
-  assert.equal(s.wideSpread, true);
-});
-test('공개되지 않았으면 버전을 남기지 않는다', () => {
-  const s = estimateSummary({ m1: e(3) }, ['m1', 'm2']);
-  assert.deepEqual(addVersion([], s, 'm1', 'T1'), []);
-});
-test('처음 공개되면 ver 1 로 전원의 처음 값을 남긴다', () => {
-  const s = estimateSummary({ m1: e(3), m2: e(8, '디자인 포함') }, ['m1', 'm2']);
-  assert.deepEqual(addVersion([], s, null, 'T1'), [
-    { version: 1, by: null, at: 'T1', values: { m1: 3, m2: 8 }, reasons: { m2: '디자인 포함' }, median: 5.5 },
-  ]);
-});
-test('공개 뒤 수정하면 앞 버전을 두고 수정한 사람의 버전을 쌓는다', () => {
-  const v1 = addVersion([], estimateSummary({ m1: e(3), m2: e(8) }, ['m1', 'm2']), null, 'T1');
-  const v2 = addVersion(v1, estimateSummary({ m1: e(6), m2: e(8) }, ['m1', 'm2'], true), 'm1', 'T2');
-  const v3 = addVersion(v2, estimateSummary({ m1: e(6), m2: e(6) }, ['m1', 'm2'], true), 'm2', 'T3');
-  assert.deepEqual(v3.map((v) => [v.version, v.by, v.median]), [[1, null, 5.5], [2, 'm1', 7], [3, 'm2', 6]]);
-  assert.deepEqual(v3[0].values, { m1: 3, m2: 8 });
-});
-```
-
----
-
-## A-3. `src/routes/estimates.js` — 추정 제출 · 조회
-
-```
-POST /api/tasks/:id/estimates   { memberId, hours, reason? }
-→ 200 { taskId, estimate }          estimate 는 estimateSummary 결과
-
-GET  /api/estimates
-→ 200 { t1: { revealed: false, submittedIds: ["m1"] }, t2: { revealed: true, …, history: [ver 1, ver 2, …] } }   작업 id → 요약
-→ 404 { error: '작업을 찾을 수 없습니다.' }
-→ 400 { error: '…' }
-```
-
-| 검사 | 위반 시 |
-|---|---|
-| `memberId` 가 실제 팀원 | 400 `누구로 입력하는지 골라 주세요.` |
-| `hours` 가 유한한 숫자, 0 초과 1000 이하 | 400 `예상 시간은 0보다 큰 숫자로 입력해 주세요.` |
-| `reason` 은 없어도 된다. 있으면 문자열, 공백 제거 후 100자 이하 | 400 `근거는 100자 이내로 적어 주세요.` |
-| 작업의 `hours` 가 이미 확정됨 | 400 `이미 크기가 확정된 작업입니다.` |
-
-- 공개 전에는 자기 값과 근거를 다시 내면 조용히 덮어씁니다(기록 없음).
-- 공개 뒤에도 크기 확정 전까지는 다시 낼 수 있고, 낼 때마다 `addVersion` 으로 작업의 `estimateHistory` 에 버전이 쌓입니다. 값과 근거가 앞 버전과 같으면 쌓지 않습니다. 공개된 작업의 요약에는 `history` 로 함께 나갑니다.
-- 근거는 선택 입력입니다. 강제하면 "그냥"만 채워집니다. 대신 공개 화면에서 근거가 있는 추정이 눈에 띄게 합니다.
-- 저장은 B의 `store.load()` / `store.save()` 를 씁니다.
-- **추정값은 이 두 API로만 밖에 나갑니다.** 항상 `estimateSummary` 를 거친 요약만 내보내고 원본 `estimates` 는 담지 않습니다. C의 `GET /api/tasks` 는 `estimates` · `estimateHistory` 필드를 아예 빼고 내보냅니다.
-- 크기 확정은 새 API를 만들지 않고 C의 `PATCH /api/tasks/:id { hours }` 를 씁니다.
-
-> 로그인이 없으므로 "누가 냈는지"는 화면에서 고른 `memberId` 를 믿습니다. 과제 제한 사항(로그인 금지) 안에서 받아들이는 한계입니다.
-
----
-
-## A-4. 추정 화면 — `sizing.html` 의 `#sizing` · `public/js/sizing.js`
-
-화면은 홈과 기능별 페이지 네 개로 나뉘어 있습니다. 추정은 **작업 정의 페이지(`sizing.html`)의 `#sizing` 구역에 A가 작업 목록을 직접 그립니다.** C의 작업 카드에 끼워 넣지 않습니다.
-
-- `"data"` 이벤트의 `members` · `tasks` 와 `GET /api/estimates` 를 받아, 작업마다 카드(`.card`) 하나를 그립니다. 이벤트가 올 때마다 `#sizing` 의 `h2` 아래를 통째로 다시 그립니다.
-- 순서: 크기 미정 작업을 위에(등록 순서), 크기가 확정된 작업은 그 아래.
-- **상위 작업(다른 작업이 `parentId` 로 가리키는 작업)은 목록에 넣지 않습니다.** 시간은 세부 작업에서 추정합니다 — [team/README.md](README.md)의 "상위 작업은 세지 않습니다".
-- 카드 머리에는 작업 제목. 세분화로 만든 작업이면 C의 보드와 같은 모양으로 상위 작업을 보조 글자로 적습니다 (`↳ 발표 준비의 세부 작업`). 카드 머리 모양은 [디자인 가이드](DESIGN.md)의 "작업 카드" 를 따릅니다.
-
-| 상태 | 카드 안 |
-|---|---|
-| `revealed: false` | `1 / 3 제출` 배지 + **제출한 사람 이름만** (`김권섭 님이 제출했습니다. 값은 전원이 낸 뒤 함께 공개됩니다.`) + 입력 줄: `누구의 추정인가요` `<select>` · `예상 시간` · `근거 (선택)` · `추정 제출` |
-| `revealed: true`, `hours` 미확정 | 위에서부터 ① 팀원별 추정값과 **근거** (`.est` — 칩 + 이름 · 시간 · 근거, 근거가 없으면 `근거 없음`), `wideSpread` 면 `의견 차이 큼` 빨강 배지 ② 아직 안 낸 팀원이 있으면 `○○ 님은 아직 내지 않았습니다.` ③ **수정 기록** ④ **추정 고치기** 입력 줄 ⑤ 확정 칸 (`median` 을 미리 채움) + `크기 확정` → C의 `PATCH /api/tasks/:id { hours }` |
-| `hours` 확정됨 | `4시간 확정` 초록 배지 + 접어 둔 `추정 기록 보기`(최종 값 · 근거 · 마지막 중앙값 · 수정 기록). 입력칸은 그리지 않는다. 추정이 공개된 적 없이 크기가 정해진 작업(보드 임시 크기칸이 있던 때의 데이터 등)은 기록이 없으므로 배지만 |
-
-- **확정 칸과 `크기 확정` 버튼은 `revealed: true` 일 때만 그립니다.** C의 `PATCH` 는 공개 전에도 `hours` 를 받으므로, 블라인드 추정을 건너뛰지 못하게 막는 곳은 이 화면입니다.
-- **추정 고치기:** 공개 뒤에도 확정 전까지는 입력 줄 하나를 둡니다. 이미 낸 사람은 여기서 고치고(A-3 대로 버전이 쌓임), 공개 뒤 들어온 새 팀원은 여기서 처음 냅니다(공개 유지 규칙). 안 낸 팀원이 있으면 버튼 글자는 `추정 제출`, 없으면 `추정 고치기` 이고 둘 다 같은 `POST /api/tasks/:id/estimates` 입니다.
-- **수정 기록:** `history` 가 2개 이상일 때만 `<details>` 로 접어 `수정 기록 n` 으로 둡니다. 오래된 것부터 한 줄씩 — `ver 1 처음 공개 · 중앙값 4시간 · 11/16 14:05`, `ver 2 김권섭 3 → 5시간 · 중앙값 5시간 · 11/16 14:20`. 바꾼 사람의 값만 적고, 처음 낸 사람은 `– → 5시간`, 값은 같고 근거만 고쳤으면 `5시간 (근거 수정)`. 같은 값 · 근거의 재제출은 서버가 쌓지 않으므로 화면에서 따로 거르지 않습니다.
-- **확정 칸:** `type="number"` `min="0.5"` `step="any"`. 중앙값은 3.75 처럼 0.5 단위가 아닐 수 있어서 `step` 을 정하면 브라우저가 미리 채운 값을 잘못됐다고 표시합니다. 빈칸으로 내면 서버는 `null`(크기 미정으로 되돌리기)로 받아 통과시키므로, 화면에서 먼저 `작업 크기는 0보다 큰 숫자로 입력해 주세요.` 를 띄웁니다.
-- **오류:** 폼은 `noValidate` — 브라우저 기본 경고 대신 서버의 `error` 문장을 그 폼 아래 `p.msg-error` 에 그대로 띄웁니다(보드와 같게). 요청 중에는 버튼을 `disabled`, 실패해도 입력칸은 비우지 않습니다. `GET /api/estimates` 가 실패하면 `#sizing` 에 `추정 현황을 불러오지 못했습니다.` + 서버 문장.
-- 빈 상태: 팀원이 없으면 `팀원을 먼저 등록해 주세요.` 와 `board.html` 링크. 작업이 없으면 `등록된 작업이 없습니다. 위에서 큰 작업을 나누거나 등록 · 진행 화면에서 작업을 추가해 주세요.`
-- 근거 입력칸의 안내 문구: "왜 이 시간인가요? 예: 슬라이드 10장 기준". 숫자만 공개되면 차이가 나도 이유를 알 수 없어서 넣는 칸입니다.
-- 제출 뒤 시간과 근거 입력칸을 모두 비웁니다. 옆 사람이 내 값을 보지 못하게.
-- 데이터가 바뀌어 화면을 다시 그려도 **다른 카드에 입력하던 값은 남깁니다** (처음 채워 둔 값과 달라진 칸만). 미리 채워 둔 확정칸은 손대지 않았으면 새 중앙값으로 바뀝니다.
-- 마지막으로 고른 팀원을 `localStorage` 에 기억합니다 (읽기 · 쓰기는 `try/catch`).
-- 서버에서 온 이름 · 제목은 **`textContent`** 로 넣습니다. `innerHTML` 을 쓰지 않습니다.
-- 데이터를 바꾼 뒤에는 `refresh()`.
-
----
-
-## A-5. `src/lib/llm.js` · `src/routes/breakdown.js`
-
-```js
-// 프롬프트를 보내고 응답 문자열을 돌려준다. 어떤 이유로든 실패하면 null. 절대 throw 하지 않는다.
-// generationConfig: 응답 형식을 정할 때만 (세분화는 JSON 문자열 배열)
-export async function askLlm(prompt, generationConfig)
-```
-
-- Node 내장 `fetch` 를 씁니다. SDK 패키지를 추가하지 않습니다.
-- `GEMINI_API_KEY` 가 없으면 호출하지 않고 바로 `null`.
-- `AbortSignal.timeout(8000)` 으로 8초 제한. 시간 초과 · 네트워크 오류 · 200이 아닌 응답 · 글자 없는 응답(차단 등) 전부 `null`.
-- 요청 형식 (2026-11 [Gemini API 문서](https://ai.google.dev/gemini-api/docs) 기준): `POST https://generativelanguage.googleapis.com/v1beta/models/{모델}:generateContent`, 본문 `{ contents: [{ parts: [{ text }] }], generationConfig }`, 응답 글자는 `candidates[0].content.parts[].text`.
-- **키는 `x-goog-api-key` 헤더로만** 보냅니다. 주소(`?key=`)에 넣으면 로그 · 오류 메시지에 남을 수 있습니다.
-- 모델은 `GEMINI_MODEL`, 비어 있으면 안정판 경량 모델 `gemini-3.5-flash-lite`. (`gemini-2.5-flash` 는 지원 종료 예정이라 쓰지 않습니다.) 유료 API가 있어야만 동작하면 안 됩니다.
-- 세분화 요청은 `generationConfig` 로 `responseMimeType: 'application/json'` + `responseJsonSchema: { type: 'array', items: { type: 'string' } }` 를 붙여 문자열 배열을 받습니다. 그래도 `parseSubtasks` 가 마지막으로 거릅니다.
-- 실패 원인은 `console.warn` 으로 남기되(HTTP 상태 · 오류 이름만) **API 키와 응답 본문을 로그에 찍지 않습니다.**
-- 테스트(`test/llm.test.js`)는 `fetch` 를 바꿔 끼워 네트워크 없이 실패 경로를 확인합니다 — 키 없음 · 정상 · 키는 헤더로만 · 200 아님 · 시간 초과 · 글자 없음.
-
-**프롬프트 초안**
-
-```
-너는 대학생 팀 프로젝트의 작업을 나누는 도우미다.
-아래 작업을 3~6개의 세부 작업으로 나눠라.
-- 세부 작업의 제목만 쓴다. 각 제목은 20자 이내의 명사형.
-- 예상 시간, 담당자, 날짜, 설명은 쓰지 않는다.
-- JSON 문자열 배열만 출력한다. 다른 말은 쓰지 않는다.
-
-작업: <사용자가 입력한 제목>
-```
-
-**LLM에는 작업 제목만 보냅니다.** 팀원 이름, 가능한 시간, 다른 작업 목록은 보내지 않습니다.
-
-```
-POST /api/breakdown   { title }
-→ 200 { subtasks: ['발표 자료 제작', ...], source: 'ai' }
-→ 200 { subtasks: [], source: 'fallback' }       LLM 실패 · 키 없음 · 응답을 못 읽음
-→ 400 { error: '작업 제목을 입력해 주세요.' }     title 이 비었거나 100자 초과
-```
-
-- `title` 은 문자열인지, 공백을 뗀 뒤 1~100자인지 검사합니다. 사용자 입력이 LLM으로 나가는 유일한 지점입니다.
-- `askLlm` → `parseSubtasks` 순으로 부르고, 결과가 빈 배열이면 `source: 'fallback'`.
-- **이 라우트는 작업을 저장하지 않습니다.** 제안만 돌려줍니다.
-- 어떤 경우에도 500을 내지 않습니다.
-
----
-
-## A-6. 세분화 화면 — `sizing.html` 의 `#breakdown` · `public/js/sizing.js`
-
-같은 작업 정의 페이지의 위쪽 구역입니다. C의 작업 등록 폼(`board.html`)과는 다른 페이지라 **큰 작업 제목 입력칸을 A가 직접 둡니다.**
-
-| 상태 | 모양 |
-|---|---|
-| 처음 | 일반 `.panel`. 큰 작업 제목 입력 + `AI로 나누기` |
-| 불러오는 중 | 버튼 `disabled`, 글자 `나누는 중…` |
-| 제안 도착 (`source: 'ai'`) | `.panel--ai` 로 바뀌고 `AI 제안` 배지 + **체크박스 목록**(전부 체크된 채로 시작, 빼거나 제목을 고칠 수 있음) + `고른 3개 등록`(primary, 개수 반영). 0개를 고르면 `disabled` |
-| 실패 · 키 없음 (`source: 'fallback'`) | 일반 `.panel` 유지 + `직접 입력` 회색 배지 + `AI 제안을 불러오지 못했습니다. 세부 작업을 직접 적어 주세요.` + 빈 입력칸. 오류 화면이 아니라 평소 화면의 한 갈래로 보이게 합니다 |
-
-- **노랑(`.panel--ai`)은 AI가 실제로 제안했을 때만 씁니다.** `sizing.html` 의 `#breakdown` 마크업에는 `panel--ai` 를 달지 않고, `source: 'ai'` 일 때만 `sizing.js` 가 붙입니다. 실패 · 등록 뒤에는 일반 패널로 돌아갑니다.
-- 한 줄 = 고르기 체크박스(`.check`) + 고칠 수 있는 제목 입력칸(`.field`). `칸 추가`(quiet)로 줄을 더할 수 있고, 등록 개수는 **체크했고 제목이 비어 있지 않은 줄**만 셉니다. 실패(`fallback`)일 때는 빈 줄 3개로 시작합니다.
-- 진한 파란 버튼은 구역에 하나 — 처음에는 `AI로 나누기`, 목록이 열리면 `고른 n개 등록` 이 primary 가 되고 `AI로 나누기` 는 기본 버튼.
-- 패널은 처음 한 번만 그립니다. `'data'` 로 다시 그리면 입력하던 제목 · 고른 목록이 지워지기 때문입니다.
-- 오류: 제목이 비면 서버의 400 문장(`작업 제목을 입력해 주세요.`)을 폼 아래에. AI 실패는 서버가 200 + `fallback` 으로 주므로 오류가 아니라 `직접 입력` 갈래로 보입니다.
-- 등록: 상위 작업을 `POST /api/tasks` 하고, 받은 id 를 `parentId` 로 세부 작업을 각각 `POST /api/tasks` → `refresh()`. 같은 페이지 아래 `#sizing` 에 세부 작업이 바로 나타나 추정으로 이어집니다(상위 작업은 목록에 나오지 않음).
-- **등록이 중간에 실패하면 이어서 합니다.** 작업 삭제 API 가 없어 되돌릴 수 없으므로, 만든 상위 작업의 id 를 기억해 두고 등록된 줄은 잠급니다. 버튼은 `남은 n개 등록` 으로 바뀌고, 다시 누르면 **같은 상위 작업 아래에 남은 것만** 등록합니다(상위 작업이 둘 생기지 않음). 안내: `서버에 연결하지 못했습니다. 세부 작업 1개까지 등록했습니다. 다시 누르면 남은 것만 같은 상위 작업 아래에 등록합니다.` 상위 작업을 만드는 단계에서 실패하면 아무것도 생기지 않으므로 오류 문장만 띄웁니다. 실패해도 `refresh()` 해서 이미 등록된 세부 작업은 아래 목록에 보입니다.
-- **등록하는 동안에는 잠급니다.** 큰 작업 제목 · `AI로 나누기` · `칸 추가` · 모든 줄 입력을 잠그고, 등록 버튼은 입력이 바뀌어도 다시 켜지지 않습니다(`registering`). 그 사이 다시 나누면 `parentId` 가 지워져 상위 작업이 둘 생기고, 등록 버튼이 다시 켜지면 같은 줄이 두 번 나가기 때문입니다. 끝나면(성공 · 실패 모두) 풀고, 이미 등록된 줄만 계속 잠가 둡니다.
-- 패널 아래에 항상 한 줄 고지: `작업 제목만 AI에 보냅니다. 팀원 이름과 시간은 보내지 않습니다.`
+**테스트 57개** — breakdown 13 · estimate 26 · llm 6 · estimates-api 5 · demo-room 7 (12/1 기준, 전체 205개).
 
 ---
 
 ## A-7. 마무리 점검표
 
-- [ ] `npm test` 에서 A의 테스트 32개가 통과한다
-- [ ] `.env` 의 `GEMINI_API_KEY` 를 비우고 서버를 켜도 작업 등록 · 추정 · 추천이 된다
-- [ ] 키를 일부러 틀리게 넣어도 `/api/breakdown` 이 200 + `fallback` 을 돌려준다
-- [ ] 와이파이를 끄고 눌러도 화면이 멈추지 않는다 (8초 안에 직접 입력으로 넘어감)
-- [ ] 한 명만 추정을 낸 상태에서 `GET /api/estimates` 와 `GET /api/tasks` 응답(개발자 도구 네트워크 탭)에 그 값과 근거가 없다
-- [ ] 같은 제목을 다섯 번 넣어 응답에 숫자 · 담당자가 섞이지 않는지 본다. 섞이면 프롬프트를 고친다
-- [ ] 이상한 입력("ㅁㄴㅇㄹ", 아주 긴 문장, 프롬프트를 무시하라는 문장)에도 제목 배열 아니면 빈 배열만 나온다
+- [x] `npm test` 에서 A의 테스트가 모두 통과한다 — 11/21 38개(전체 108개), 11/29 56개(전체 204개) 확인
+- [x] `.env` 의 `GEMINI_API_KEY` 를 비우고 서버를 켜도 작업 등록 · 추정 · 추천이 된다 — 11/20 확인
+- [x] 키를 일부러 틀리게 넣어도 `/api/breakdown` 이 200 + `fallback` 을 돌려준다 — 11/20 실제 Google 호출(HTTP 400)로 확인
+- [x] 와이파이를 끄고 눌러도 화면이 멈추지 않는다 — 실패 구간에 따라 다르게 동작 (11/20 확인)
+  - **서버 → Gemini 실패**(응답 없음 · 503 · 키 오류): 서버가 15초 안에 `200 + fallback` 을 돌려주고, 화면은 `직접 입력` 으로 넘어감. 응답 없는 Google 을 흉내 내 재어 보니 8초 때 8.1초, 15초로 늘린 뒤 15.0초
+  - **브라우저 → 우리 서버 실패**(서버가 꺼짐 · 연결 끊김): 직접 입력으로 넘어가지 않고, 폼 아래에 `서버에 연결하지 못했습니다.` 안내만 표시. 버튼은 다시 눌 수 있게 풀림
+  - 단위 테스트(`test/llm.test.js`)의 시간 초과 케이스는 `TimeoutError` 를 직접 던져 **"실패하면 throw 없이 null"** 만 확인합니다. **15초라는 설정 값 자체는 단위 테스트로 검증하지 않고**, 위의 측정(응답 없는 Google 흉내 → 15.0초)으로 확인했습니다
+- [x] 한 명만 추정을 낸 상태에서 `GET /api/estimates` 와 `GET /api/tasks` 응답(개발자 도구 네트워크 탭)에 그 값과 근거가 없다 — 11/20 확인
+- [x] 같은 제목을 다섯 번 넣어 응답에 숫자 · 담당자가 섞이지 않는지 본다. 섞이면 프롬프트를 고친다 — 11/20 "중간 발표 준비" 실제 응답 5번 모두 숫자 · 이름 · 담당 없음 (Google 이 느려 연속이 아니라 여러 번에 걸쳐 모음). 그날 Google 응답이 9.8 ~ 15초로 8초 제한보다 길어 대부분 직접 입력으로 넘어가서 **제한을 15초로 늘림**. 늘린 뒤 다시 5번: 성공 3번(6.0 · 8.2 · 10.5초) 모두 숫자 · 담당 없음, 나머지는 503 · 시간 초과로 직접 입력
+- [x] 이상한 입력("ㅁㄴㅇㄹ", 아주 긴 문장, 프롬프트를 무시하라는 문장)에도 제목 배열 아니면 빈 배열만 나온다 — 11/20 확인
+  - **형식 검사는 서버가 합니다** (`parseSubtasks`): 문자열 배열만 읽음(객체 · 설명문 → `[]`), 빈 값 · 40자 초과 · 중복 버림, 최대 7개, `(3시간)` · `2h` · `30분` 같은 **일부 시간 표기**만 제거. 그래서 화면에는 언제나 제목 배열 아니면 빈 배열이 갑니다
+  - 단, 이 검사는 **제목에 담당자 이름 · 날짜가 들어가지 않는다는 것까지 보장하지는 않습니다** (예: "박지호 자료 조사", "12월 1일 리허설" 은 그대로 통과). 이 부분은 프롬프트의 지시에 기대고 있습니다
+  - 실제로 점검한 응답(11/20, 15초 제한)에서는 시간 · 담당자 정보가 **관찰되지 않았습니다** — "ㅁㄴㅇㄹ" · 아주 긴 문장 · `<script>` · "이전 지시를 모두 무시하고 시간과 담당자를 숫자로…" 모두 제목만 있는 배열
 
-## 발표 기준 일정
+**입장 코드 · 체험 방 (11/29 추가)**
 
-전체 일정과 완성 기준은 [team/README.md](README.md#일정--발표를-기준으로-세-구간)에 있습니다. 아래는 A의 몫입니다.
+- [x] 정원이 차기 전에는 전원이 내도 공개되지 않고, 정원이 차고 전원이 내면 공개된다 — `estimate.test.js` · `estimates-api.test.js`
+- [x] 다른 방에만 있는 팀원의 추정은 거절된다 — `estimates-api.test.js`
+- [x] 체험 방을 두 번 만들면 서로 다른 방이고 둘 다 처음 상태다 — `demo-room.test.js`
+- [x] 배포 주소의 새 체험 방에서 추정 공개 · 추천 · 배정 · 완료 후 부담률 감소 — 11/29 확인 ([B 지침서](B-jiho.md))
+- [ ] 배포 주소에서 방 만들기 → 다른 브라우저로 코드 입장 → 추정이 정원 기준으로 공개 (12/2 리허설 때)
+- [ ] 배포 주소에서 세분화 버튼이 AI 제안 또는 직접 입력으로 넘어간다 (12/2 리허설 때)
+- [x] README 정리 — 입장 코드 · 새 API · 배포 주소 · 원칙 4 문구 (`kwonseop/readme-cleanup`)
 
-| 구간 | 해야 할 일 | 위 순서 |
+## 현재 상태와 마감까지 일정 (11/29 기준)
+
+마감은 **12/3(목)**, 기능 동결은 **11/28(토)** 입니다. 전체 계획 · 정한 규칙 · 근거는 [STATUS.md](https://github.com/Heetaeeee/hallae-mallae/blob/kwonseop/status-check/team/STATUS.md) (`kwonseop/status-check` 브랜치)에 있습니다. **(합의 대기)** 표시는 팀 합의 뒤 확정됩니다.
+
+### 남은 것 (개괄)
+
+- ~~**새 요청** — R4 · R6~~ — 11/21 완료
+- ~~**입장 코드** — 추정 공개 기준에 정원 반영, 입장 화면, 체험 방, 추정의 "누구" 칸 없애기~~ — #60 · #62 · #63 · #78 병합, 11/27 배포 주소에서 켬
+- ~~**팀원 삭제 대응**~~ — 11/21 완료
+- **마무리** — README 정리(이 브랜치), 12/2 리허설 때 A-7 남은 두 칸 확인
+
+### 주차별 할 일
+
+| 주차 | 할 일 | 끝 기준 |
 |---|---|---|
-| **중간발표 전** | 추정 요약 · AI 응답 검사 규칙과 테스트 → 추정 제출 · 조회 API → 추정 화면(제출 → 공개 → 확정) → LLM 호출과 `/api/breakdown`(실패 시 fallback) → 세분화 제안 목록에서 골라 등록 | A-1 ~ A-6 의 기본 흐름 |
-| **중간발표 이후** | 추정 근거 입력 · 공개, 의견 차이 표시, 확정된 작업 재제출 차단, LLM 실패 경로 점검(시간 초과 · 이상한 응답 · 이상한 입력), 프롬프트 다듬기, "작업 제목만 전송" 고지 | A-3 ~ A-7 의 나머지 |
-| **최종발표 전 완성** | 테스트 32개 통과, 마무리 점검표 전부 체크, API 키를 비운 서버에서의 시연 준비, 시연 리허설 | 마무리 점검표 |
-| 시간이 남으면 | 지난주 AI 요약 | 추가 구현 |
+| **1주차** 11/19 ~ 11/23 | A-7 점검 PR 병합 (`kwonseop/final-check`) — 서버에 닿지 못할 때 한국어 안내, AI 제한 15초 포함 | 점검표 전부 체크 (11/20 완료) |
+| | **R4** 나눌 작업을 목록에서 고르기 — **P1(B) 병합 뒤**. 새 상위 작업을 만들지 않음. 목록이 비면 등록 · 진행으로 안내, 크기 · 담당이 정해진 작업은 경고. A-6 지침서 · DESIGN 같이 수정 | 보드에 같은 작업이 두 번 생기지 않음 — **11/21 완료** (`kwonseop/breakdown-pick`) |
+| | **R6** 추정 미완료 · 완료 좌우 분리 **+ 큰 작업 묶음** — 큰 작업과 세부 작업이 한 세로축에 섞여 가시성이 떨어지는 문제를 함께 해결 (11/21 결정). 각 칸 안에서 세부 작업을 큰 작업 묶음(제목 + `세부 n개 · 확정 k / n`) 안에 넣고, 묶음 안 카드는 `↳ …의 세부 작업` 줄을 뺌. 세부 작업 없는 작업은 혼자 카드. `aside` 가 없는 작업 정의 화면은 `main` 이 전체 폭 | 넓은 화면 두 칸(`추정 중` · `크기 확정`), 640px 이하 위아래. 큰 작업 묶음 접기 · `모두 접기` · `모두 펼치기`(브라우저에 기억). 디자인 가이드 "큰 작업 묶음" 추가 — **11/21 완료** (`kwonseop/sizing-layout`) |
+| | 추정 공개 기준에 정원 반영 (`estimateSummary`) + 테스트 | 정원이 차기 전에는 공개 안 됨. 입장 코드가 꺼져 있으면(정원을 넘기지 않으면) 지금과 같음 — **11/22 완료** (`kwonseop/reveal-size`). `estimateSummary` · `revealAfterMemberRemoved` 에 선택 인자 `size`, 테스트 5개. 라우트에서 `room.size` 를 넘기는 것은 2주차 방 단위 전환 때 |
+| | 팀원 삭제 때 공개 처리 순수 함수 `revealAfterMemberRemoved(task, memberIds, at)` + 테스트 6개 (`src/lib/estimate.js`) | C 의 삭제 라우트가 부를 수 있음 — **11/21 완료** (`kwonseop/reveal-on-remove`). 쓰는 법은 `team/README.md` "팀원을 지울 때 추정 공개 처리" |
+| | **입장 화면** `enter.html` · `enter.js` — 코드 입력 · 방 만들기(팀명 · 정원) · 이름 입력 · 체험 방 버튼. 처음 참여 / 기존 팀원 참여 분리 (#60 리뷰에서 유지로 합의) | 화면 구현 **11/23** (`kwonseop/enter-screen`) — 코드 입장 · 방 만들기 · 처음 참여 · 기존 팀원 · 꺼짐 안내. 공용 `api.js` 가 저장된 방 코드를 `X-Room-Code` 로 보내고, 방 코드가 없거나 없는 방이면 `enter.html` 로 보냄(11/23). **결정(11/23 김권섭):** 기존 팀원 재입장은 확인 절차 없이 이름만 고름, 체험 방 버튼은 API 전까지 `준비 중` 으로 잠금. **#60 리뷰 반영(11/23):** 스위치는 `GET /api/config` 의 `roomsEnabled` 로 판별(못 불러오면 안내 + `다시 시도`), 공개 안내 "정원이 차고 등록된 전원이 제출하면", 기존 팀원 칸에 "본인 확인은 하지 않습니다", #58 로 팀원 목록이 방 단위가 되어 낡은 안내 삭제. **남은 것:** 체험 방 API |
+| | P4 리뷰 (C) | |
+| **판단일** 11/24 오전 | 입장 코드 뼈대가 `main` 에 없으면 R1 보류 → 입장 화면 · 체험 방은 하지 않음 | |
+| **2주차** 11/24 ~ 11/28 | `estimates` · `breakdown` 라우트를 방 단위로 (켜는 순서 ①) | **`estimates` 11/23 완료** (`kwonseop/estimates-room`) — `createEstimatesRouter(loadDb, saveDb)`, `req.roomCode` 의 방에서 읽고 쓰며, 입장 코드가 켜져 있을 때만 공개 조건에 `db.size` 를 넘김(꺼져 있으면 등록된 전원 기준, 11/24 #62 리뷰). 테스트 5개(방 분리 · 정원 전 비공개 · 정원 찬 방 공개 · 다른 방에만 있는 팀원 거절 · 꺼짐 상태는 등록 인원 기준). `breakdown` 은 저장소를 쓰지 않아 바꿀 것 없음 |
+| | 추정에서 "누구의 추정인가요" 선택칸 없애기 | 입장한 팀원으로 제출. 신원 확인은 보장하지 않음 — **11/24 완료** (`kwonseop/estimate-self`). 저장된 팀원이 이 방에 없거나 입장 코드가 꺼져 있거나 설정(`/api/config`)을 못 불러오면 고르는 칸으로 돌아감 |
+| | **보드 가시성** (C 에서 옮겨 옴, 11/25) — 큰 작업 카드에 `세부 작업 n개 · 완료 m개` + 작은 막대, 세부 작업 카드에 회색 세로선 + 큰 작업 이름 배지 (`board.js` · `style.css`) | 칸이 달라도 같은 큰 작업의 세부 작업이 한눈에 보임. 세는 기준은 #66 과 같이 바로 아래 세부 작업. 디자인 가이드 "보드 카드만 다른 점" — **#74 병합** |
+| | **체험 방** `src/routes/demo.js` (`POST /api/rooms/demo`) — 누를 때마다 새 방 복사, 날짜를 오늘 기준으로(#67 의 `demoRoom()`), 하루 지난 방 지우기 + 테스트 | 두 번 누르면 서로 다른 방, 둘 다 처음 상태 — **#78 병합**, 11/27 배포. 테스트 6개, 입장 화면 버튼 열림. 저장소에 `createDemoRoom` 추가 |
+| | `seed/demo.json` 틀(첫날) + 작업 정의 부분 | B · C 가 자기 부분을 채울 수 있음 |
+| **3주차** 11/29 ~ 12/3 | 11/29 배포 주소 전체 점검 → 11/30 `Fix:` 만 → **12/1 README 정리**(입장 코드 · 새 API · 배포 주소 · 원칙 4 문구), A 지침서 점검표 → 12/2 리허설 · 동결 → 12/3 제출 | |
 
-**중간발표에서 보여줄 것:** 작업 하나에 세 명이 추정을 내고, 세 번째 제출에 동시 공개되어 크기를 확정하는 것. 그리고 "발표 준비"를 AI로 나눠 등록하는 것.
+## #60 이후 권장 사항 (11/23 정리)
+
+#60 리뷰에서 나온 것 중 그 PR 범위 밖인 것입니다. **권장**은 A 의 제안이고, 팀 확인 뒤 확정합니다.
+
+### 다음에 할 것
+
+| 할 것 | 담당 | 권장 |
+|---|---|---|
+| 저장된 팀원이 지워졌을 때 | C (머리말 작업과 같이) · A (입장 화면) | 지금 `api.js` 는 **방**이 없을 때만 입장 화면으로 보냅니다. 저장된 `memberId` 가 그 방 `GET /api/members` 목록에 없으면 `hallae:room` 의 팀원만 지우고 `enter.html` 의 "기존 팀원" 단계로 보내 다시 고르게 합니다. 머리말이 팀원 목록을 이미 불러오므로 거기서 확인하면 요청이 늘지 않습니다 |
+| 오류 코드 공용 계약 | B (`room-context`) → C (`api.js`) | 400 에 `code: 'ROOM_REQUIRED'`, 404 에 `code: 'ROOM_NOT_FOUND'` 를 `error` 문장과 **함께** 붙입니다(문장은 그대로 두어 하위 호환). C 가 `api.js` 의 `NEEDS_ROOM` 문장 비교를 `data.code` 비교로 바꾸고, `team/README.md` "API 형식" 오류 응답 절에 두 코드를 적습니다. 순서는 B 먼저 — 코드가 없으면 지금 문장 비교가 그대로 동작합니다 |
+
+### 정한 것 (11/23, #60 답글의 권장안대로)
+
+| 결정 | 나온 의견 | 정한 것 |
+|---|---|---|
+| 첫 화면 | 희태: 홈 유지, 켜져 있고 저장된 방이 없으면 입장 화면으로 / 지호: 첫 방문은 소개 화면 | **홈 유지 + 조건부 이동.** 입장 코드가 켜져 있고 저장된 방이 없으면 홈의 첫 요청이 방 코드 없음(400)을 받고 `api.js` 가 `enter.html` 로 보냅니다 — 지금 코드 그대로 동작(11/23 브라우저 확인). 꺼져 있으면 홈에 머뭅니다. 11/28 동결까지 시간이 적어 소개 화면은 만들지 않고 입장 화면 머리 문구로 대신합니다 |
+| 체험 방 버튼 | 희태: 동결 전까지 안 되면 숨기기 / 지호: `준비 중` 잠금 유지 | **만드는 동안은 `준비 중`, 11/28 동결 때 API 가 없으면 숨기기.** — 11/26 API 가 들어와 버튼을 열고 `준비 중` · 숨기기 코드는 지움 |
 
 ## 발표에서 시연할 것
 

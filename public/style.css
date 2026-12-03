@@ -54,6 +54,8 @@ strong { font-weight: 600; }
 .page { max-width: 1200px; margin: 0 auto; padding: var(--s6) var(--s4);
         display: grid; gap: var(--s5); grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
 .page > header { grid-column: 1 / -1; }
+/* aside 가 없는 페이지(작업 정의)는 main 이 전체 폭을 쓴다 */
+.page:not(:has(> aside)) > main { grid-column: 1 / -1; }
 .stack { display: grid; gap: var(--s3); align-content: start; }
 .stack > * { min-width: 0; }
 .stack--wide { gap: var(--s5); }
@@ -125,8 +127,8 @@ select.status { min-height: 40px; width: auto; font-size: 14px; border-radius: v
 .bar--100 { --max: 100; }
 .bar--100::after { display: none; }
 
-/* 작업 보드 — 결정할 것이 모이는 '할 일' 칸이 가장 넓다 */
-.board { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); align-items: start; }
+/* 작업 보드 — 세 칸 같은 너비 */
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
 .est { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
 .pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); align-items: center; }
 
@@ -147,3 +149,53 @@ a.card { color: inherit; text-decoration: none; }
 #app-error:empty { display: none; }
 /* hidden 속성은 .stack · .row 같은 display 지정보다 우선 */
 [hidden] { display: none !important; }
+
+/* A — sizing: 추정 중 · 크기 확정 두 칸(R6), 접을 수 있는 큰 작업 묶음 */
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+.group { border-left: 3px solid var(--line); padding-left: var(--s3); }
+.group > summary { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; min-height: 44px; cursor: pointer; }
+.group > summary::before { content: '▾'; color: var(--sub); }
+.group:not([open]) > summary::before { content: '▸'; }
+.group > summary::-webkit-details-marker { display: none; }
+.group > summary { list-style: none; }
+.group[open] > summary { margin-bottom: var(--s3); }
+@media (max-width: 640px) { .split { grid-template-columns: minmax(0, 1fr); } }
+
+/* A — 보드: 큰 작업 카드의 진행 요약, 세부 작업 카드의 세로선 · 큰 작업 이름 배지 */
+.meter--s { font-size: 14px; color: var(--sub); }
+.meter--s .bar { height: 8px; }
+.card--sub { border-left: 3px solid var(--line); border-radius: 0 var(--r-m) var(--r-m) 0; }
+.badge--parent { position: relative; display: block; justify-self: start; max-width: 100%; line-height: 26px; overflow: hidden; text-overflow: ellipsis; }
+/* 눈에는 안 보이고 화면 낭독기만 읽는 글자 */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A — enter: 방 코드는 크게, 한 글자씩 또렷하게 */
+.room-code { font-size: 28px; font-weight: 700; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+
+/* 홈 — 진행 현황이 주인공. 세 기능 카드는 왼쪽에 작게, 현황은 오른쪽에 넓고 크게 */
+@media (min-width: 901px) { .page--home { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+.page--home > main { gap: var(--s2); }
+/* 소개 문장은 두 칸 위 한 줄 전체 — 세 카드와 진행 현황 패널의 윗변을 맞춘다 */
+.page-lead { grid-column: 1 / -1; }
+/* 진행 현황이 훨씬 길어서 아랫변은 맞추지 않는다. 대신 세 카드가 스크롤해도 옆에 따라온다 */
+@media (min-width: 901px) { .page--home > main { position: sticky; top: var(--s4); } }
+.page--home > main > a.card { padding: var(--s3) var(--s4); gap: var(--s1); }
+.page--home > main > a.card h2 { font-size: 16px; }
+.page--home > main > a.card .sub { font-size: 13px; }
+/* 넓은 화면에서만 키운다 — 좁은 화면은 한 줄로 쌓여 그대로도 충분히 넓다 */
+@media (min-width: 901px) {
+  .page--home #progress > h2 { font-size: 20px; }
+  .page--home #progress .bar { height: 18px; }
+  .page--home #progress > .meter:first-of-type strong { font-size: 22px; font-weight: 800; }
+  .page--home #progress > .meter:first-of-type .bar { height: 24px; }
+}
+
+/* 분배 — 부담률 칸을 넓고 크게, 담당자 추천 칸은 가로를 줄인다 (넓은 화면에서만)
+   부담률 패널은 왼쪽 첫 카드 위 끝 ~ 마지막 카드 아래 끝에 높이를 맞춘다 (h2 한 줄 + 간격만큼 내림) */
+@media (min-width: 901px) {
+  .page--load { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: stretch; }
+  .page--load > aside { padding-top: calc(18px * 1.5 + var(--s3)); grid-template-rows: 1fr; align-content: stretch; }
+  .page--load #load { align-content: start; gap: var(--s3); }
+  .page--load #load .bar { height: 18px; }
+  .page--load #load strong { font-size: 17px; }
+}

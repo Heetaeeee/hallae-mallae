@@ -1,14 +1,15 @@
 // C 우희태 — #task-form · #tasks · #members · #progress (board.html, 홈의 #progress)
 // 페이지마다 있는 자리만 그린다. 서버에서 온 글자는 전부 textContent 로만 넣는다.
-import { api, refresh } from './api.js';
+import { api, refresh, roomsEnabled, savedRoom } from './api.js';
 
 // 폼은 noValidate — 브라우저 기본 경고 대신 서버의 안내 문장을 폼 아래에 띄운다
 const $ = (s) => document.querySelector(s);
 const STATUS = { TODO: '할 일', DOING: '진행 중', DONE: '완료' };
 
 // el('p', { className: 'sub' }, '글자', 다른요소) — 문자열 자식은 글자로만 들어간다
-function el(tag, props = {}, ...children) {
+function el(tag, { dataset, ...props } = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
+  Object.assign(node.dataset, dataset); // dataset 은 읽기 전용이라 따로 넣는다
   node.append(...children.filter((c) => c != null));
   return node;
 }
@@ -18,16 +19,22 @@ function field(label, input, className = 'field') {
 }
 
 // 버튼을 잠근 채 요청 → 성공하면 refresh, 실패하면 서버 문장을 errorBox 에 띄운다
-async function act(button, errorBox, fn) {
-  button.disabled = true;
+// undo: 실패했을 때 바꾸던 값을 원래대로 돌리는 함수 (선택칸 · 입력칸)
+async function act(button, errorBox, fn, undo) {
+  // 버튼만 잠근다 — 두 번 눌려 두 번 저장되지 않게. 선택칸 · 입력칸을 잠그면 포커스가 body 로 빠져 Tab 이동이 사라진다
+  const lock = button.tagName === 'BUTTON';
+  if (lock) button.disabled = true;
   errorBox.textContent = '';
+  let saved = false;
   try {
     await fn();
-    await refresh();
+    saved = true;
+    await refresh(); // 키보드 위치 · 입력 중인 값은 다시 그릴 때 'data' 에서 지킨다
   } catch (error) {
+    if (!saved) undo?.();
     errorBox.textContent = error.message;
   } finally {
-    button.disabled = false;
+    if (lock) button.disabled = false;
   }
 }
 
@@ -45,8 +52,8 @@ function daysLeft(dueDate) {
   return Math.round((utc(dueDate) - utc(today)) / 86_400_000);
 }
 
-function meter(label, valueText, percent) {
-  return el('div', { className: 'meter' },
+function meter(label, valueText, percent, className = 'meter') {
+  return el('div', { className },
     el('div', { className: 'between' }, label, el('strong', {}, valueText)),
     el('div', { className: 'bar bar--100', role: 'img', ariaLabel: `${valueText}` },
       el('span', { className: 'bar-now', style: `--v:${percent}` })));
@@ -74,6 +81,9 @@ if (memberSlot) {
     });
   });
   memberSlot.append(memberList, form);
+  // 입장 코드가 켜지면 팀원은 입장 화면으로만 들어온다. 켜졌는지 모르는 동안(확인 중 · 실패)은 숨겨 둔다
+  form.hidden = true;
+  roomsEnabled().then((on) => { form.hidden = on; }, () => {});
 }
 
 const taskFormSlot = $('#task-form');
@@ -102,40 +112,58 @@ function fill(slot, ...nodes) {
 
 // ---------- 'data' 이벤트마다 다시 그린다 ----------
 
-function drawMembers(members) {
+function drawMembers(members, tasks) {
   if (members.length === 0) {
     memberList.replaceChildren(el('p', { className: 'sub' }, '아직 팀원이 없습니다. 아래에서 첫 팀원을 등록하세요.'));
     return;
   }
   memberList.replaceChildren(...members.map((m) => {
-    const hours = el('input', { type: 'number', min: 0, step: 0.5, value: m.availableHours, ariaLabel: `${m.name} 이번 주 가능한 시간(시간)` });
+    const hours = el('input', { type: 'number', min: 0, step: 0.5, defaultValue: m.availableHours, dataset: { focus: `hours-${m.id}` }, ariaLabel: `${m.name} 이번 주 가능한 시간(시간)` });
     const error = el('p', { className: 'msg-error', role: 'alert' });
     hours.addEventListener('change', () =>
-      act(hours, error, () => api(`/api/members/${m.id}`, { method: 'PATCH', body: { availableHours: hours.valueAsNumber } })));
+      act(hours, error, () => api(`/api/members/${m.id}`, { method: 'PATCH', body: { availableHours: hours.valueAsNumber } }),
+        () => { hours.value = m.availableHours; }));
+    const remove = el('button', { className: 'btn btn--quiet btn--s', type: 'button', dataset: { focus: `remove-${m.id}` }, ariaLabel: `${m.name} 삭제` }, '삭제');
+    remove.addEventListener('click', () => {
+      const mine = tasks.filter((t) => t.assigneeId === m.id).length;
+      const note = (mine > 0 ? `\n맡은 작업 ${mine}개는 담당 미정이 됩니다.` : '')
+        + '\n낸 추정은 남지만 공개 · 중앙값 계산에서는 빠집니다.';
+      if (!confirm(`'${m.name}' 팀원을 삭제할까요? 되돌릴 수 없습니다.${note}`)) return;
+      act(remove, error, () => api(`/api/members/${m.id}`, { method: 'DELETE' }));
+    });
+    // 입장하면 가능한 시간이 0 으로 시작하므로, 내 줄에 먼저 넣으라고 알린다 (켜져 있을 때만)
+    const hint = el('p', { className: 'sub', hidden: true }, '이번 주 가능한 시간을 먼저 넣어 주세요. 부담률 · 추천 계산에 쓰입니다.');
+    if (m.id === savedRoom()?.memberId && m.availableHours === 0) roomsEnabled().then((on) => { hint.hidden = !on; }, () => {});
     return el('div', { className: 'stack' },
       el('div', { className: 'between' },
         el('span', { className: 'who' }, avatar(members, m.id), m.name),
-        field('이번 주 시간', hours, 'field field--s')),
+        el('div', { className: 'row' }, field('이번 주 시간', hours, 'field field--s'), remove)),
+      hint,
       error);
   }));
 }
 
 function taskCard(task, members, tasks) {
   const error = el('p', { className: 'msg-error', role: 'alert' });
-  const patch = (control, body) => act(control, error, () => api(`/api/tasks/${task.id}`, { method: 'PATCH', body }));
+  // 저장에 실패하면 선택칸을 서버에 있는 값으로 되돌린다
+  const patch = (control, body, was) =>
+    act(control, error, () => api(`/api/tasks/${task.id}`, { method: 'PATCH', body }), () => { control.value = was; });
 
-  const status = el('select', { className: 'status', ariaLabel: `${task.title} 상태` },
+  const status = el('select', { className: 'status', dataset: { focus: `status-${task.id}` }, ariaLabel: `${task.title} 상태` },
     ...Object.entries(STATUS).map(([value, label]) => el('option', { value, selected: task.status === value }, label)));
-  status.addEventListener('change', () => patch(status, { status: status.value }));
+  status.addEventListener('change', () => patch(status, { status: status.value }, task.status));
 
-  const assignee = el('select', {},
+  const assignee = el('select', { dataset: { focus: `assignee-${task.id}` } },
     el('option', { value: '' }, '미정'),
     ...members.map((m) => el('option', { value: m.id, selected: task.assigneeId === m.id }, m.name)));
-  assignee.addEventListener('change', () => patch(assignee, { assigneeId: assignee.value || null }));
+  assignee.addEventListener('change', () => patch(assignee, { assigneeId: assignee.value || null }, task.assigneeId ?? ''));
 
   const d = daysLeft(task.dueDate);
   const owner = members.find((m) => m.id === task.assigneeId);
   const parent = tasks.find((t) => t.id === task.parentId);
+  const kids = tasks.filter((t) => t.parentId === task.id);
+  const kidsDone = kids.filter((t) => t.status === 'DONE').length;
+  const kidsPercent = (kidsDone / kids.length) * 100;
   const badges = el('div', { className: 'badges' },
     d === null || task.status === 'DONE' ? null
       : d < 0 ? el('span', { className: 'badge badge--over' }, `지남 ${-d}일`)
@@ -146,12 +174,32 @@ function taskCard(task, members, tasks) {
     owner ? el('span', { className: 'badge badge--team' }, `담당 ${owner.name}`)
       : el('span', { className: 'badge badge--todo' }, '담당 미정'));
 
-  return el('article', { className: 'card stack' },
+  const remove = el('button', { className: 'btn btn--quiet btn--s', type: 'button', dataset: { focus: `remove-${task.id}` }, ariaLabel: `${task.title} 삭제` }, '삭제');
+  remove.addEventListener('click', () => {
+    // 서버 withDescendants 와 같은 범위 — 세부 작업의 세부 작업까지 센다
+    const ids = new Set([task.id]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const t of tasks) if (ids.has(t.parentId) && !ids.has(t.id)) { ids.add(t.id); grew = true; }
+    }
+    const children = ids.size - 1;
+    // 마지막 세부 작업을 지우면 상위 작업이 일반 작업으로 돌아가 진행률 · 부담률에 다시 들어간다
+    const parent = tasks.find((t) => t.id === task.parentId);
+    const lastChild = parent && !tasks.some((t) => t.parentId === parent.id && !ids.has(t.id));
+    const note = (children > 0 ? `\n세부 작업 ${children}개도 함께 삭제됩니다.` : '')
+      + (lastChild ? `\n'${parent.title}'은(는) 일반 작업으로 돌아가 진행률 · 부담률에 다시 들어갑니다.` : '');
+    if (!confirm(`'${task.title}' 작업을 삭제할까요? 되돌릴 수 없습니다.${note}`)) return;
+    act(remove, error, () => api(`/api/tasks/${task.id}`, { method: 'DELETE' }));
+  });
+
+  // 보드는 상태별 칸이라 세부 작업이 흩어진다. 묶지 않고 큰 작업엔 진행 막대, 세부 작업엔 큰 작업 이름으로 잇는다 (DESIGN "보드 카드만 다른 점")
+  return el('article', { className: parent ? 'card card--sub stack' : 'card stack' },
+    parent ? el('p', { className: 'badge badge--parent', title: parent.title }, parent.title, el('span', { className: 'sr-only' }, '의 세부 작업')) : null,
     el('div', { className: 'between' }, el('h3', {}, task.title), status),
-    parent ? el('p', { className: 'sub' }, `↳ ${parent.title}의 세부 작업`) : null,
+    kids.length ? meter(`세부 작업 ${kids.length}개 · 완료 ${kidsDone}개`, `${Math.round(kidsPercent)}%`, kidsPercent, 'meter meter--s') : null,
     badges,
     el('div', { className: 'slot stack' },
-      el('div', { className: 'row' }, field('담당자', assignee)),
+      el('div', { className: 'between' }, field('담당자', assignee), remove),
       error));
 }
 
@@ -168,11 +216,20 @@ function drawTasks(slot, members, tasks) {
   })));
 }
 
+// '2026-11-16' → '11/16 ~ 11/22', 오늘이 그 주면 ' (이번 주)' 를 붙인다
+function weekLabel(weekStart) {
+  const md = (d) => `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+  const start = new Date(`${weekStart}T00:00:00Z`);
+  const end = new Date(start.getTime() + 6 * 86_400_000);
+  const thisWeek = daysLeft(weekStart) <= 0 && daysLeft(weekStart) > -7;
+  return `${md(start)} ~ ${md(end)}${thisWeek ? ' (이번 주)' : ''}`;
+}
+
 async function drawWeekly(tasks) {
   try {
     const { weeks } = await api('/api/weekly');
     if (weeks.length > 0) {
-      return weeks.map((w) => meter(`${+w.weekStart.slice(5, 7)}/${+w.weekStart.slice(8)} 주`, `${w.rate}% · ${w.done}건 / ${w.total}건`, w.rate));
+      return weeks.map((w) => meter(weekLabel(w.weekStart), `${w.rate}% · ${w.done}건 / ${w.total}건`, w.rate));
     }
     // 서버는 이번 주까지만 센다. 마감일이 전부 다음 주 이후면 마감일은 있어도 목록이 비어 있다
     return [el('p', { className: 'sub' }, tasks.some((t) => t.dueDate)
@@ -183,36 +240,93 @@ async function drawWeekly(tasks) {
   }
 }
 
-async function drawProgress(slot, tasks) {
+// 시간은 소수 첫째 자리까지 — 0.1 + 0.2 같은 합이 0.30000000000000004 로 찍히지 않게
+const round1 = (n) => Math.round(n * 10) / 10;
+
+// 담당을 정하면 바로 바뀌도록 서버를 거치지 않고 작업 목록에서 센다. 크기 미정 작업은 0시간
+function assignedHours(members, counted) {
+  if (members.length === 0) return [el('p', { className: 'sub' }, '아직 팀원이 없습니다.')];
+  const sum = (list) => round1(list.reduce((s, t) => s + (t.hours ?? 0), 0));
+  return members.map((m) => {
+    const mine = counted.filter((t) => t.assigneeId === m.id);
+    return el('div', { className: 'between' },
+      el('span', { className: 'who' }, avatar(members, m.id), m.name),
+      el('span', {}, `맡은 ${sum(mine)}시간 (완료 ${sum(mine.filter((t) => t.status === 'DONE'))}시간)`));
+  });
+}
+
+async function drawProgress(slot, members, tasks, isLatest) {
   // 서버 progress.js 와 같은 기준: 다른 작업이 parentId 로 가리키는 상위 작업은 세지 않는다
   const parentIds = new Set(tasks.map((t) => t.parentId).filter(Boolean));
   const counted = tasks.filter((t) => !parentIds.has(t.id));
   // 주차별 조회가 실패해도 진행률 · 완료 작업 비중은 보이게 따로 받는다
   const [p, weekly] = await Promise.all([api('/api/progress'), drawWeekly(counted)]);
+  if (!isLatest()) return;
   const done = counted.filter((t) => t.status === 'DONE').length;
-  const shares = p.doneHoursTotal === 0
-    ? [el('p', { className: 'sub' }, done === 0 ? '아직 완료된 작업이 없습니다.' : '완료한 작업의 확정 시간이 아직 없습니다.')]
-    : p.members.map((m) => meter(m.name, `${m.doneShare}% · ${m.doneHours}시간 / ${p.doneHoursTotal}시간`, m.doneShare));
+  // 시간 비중 옆에 완료 건수를 붙인다 — 크기를 안 정하고 끝낸 작업은 비중엔 빠지지만 건수로는 보이게
+  const shareText = (m) => (p.doneHoursTotal === 0 ? '확정 시간 없음' : `${m.doneShare}% · ${round1(m.doneHours)}시간 / ${round1(p.doneHoursTotal)}시간`)
+    + ` · 완료 ${m.doneCount}건` + (m.doneUnsized > 0 ? ` (크기 미정 ${m.doneUnsized}건)` : '');
+  const shares = done === 0
+    ? [el('p', { className: 'sub' }, '아직 완료된 작업이 없습니다.')]
+    : [...p.members, ...(p.unassigned.doneCount > 0 ? [{ name: '담당 미정', ...p.unassigned }] : [])]
+      .map((m) => meter(m.name, shareText(m), m.doneShare));
   // A 의 지난주 요약 자리. 다시 그려도 A 가 채운 내용이 지워지지 않게 같은 노드를 다시 붙인다
   const summary = slot.querySelector('#weekly-summary') ?? el('div', { id: 'weekly-summary' });
   fill(slot,
     meter('전체 진행률', `${p.progress}% · ${done}건 / ${counted.length}건`, p.progress),
+    el('h3', { className: 'slot' }, '팀원별 맡은 시간'),
+    ...assignedHours(members, counted),
     el('h3', { className: 'slot' }, '완료 작업 비중'),
     ...shares,
-    el('p', { className: 'sub' }, '완료한 작업의 확정 예상 시간 기준입니다. 실제 걸린 시간과 다를 수 있습니다.'),
+    el('p', { className: 'sub' }, '비중은 완료한 작업의 확정 예상 시간 기준입니다. 크기를 정하지 않고 끝낸 작업은 비중에서 빠지고 건수로만 셉니다. 실제 걸린 시간과 다를 수 있습니다.'),
     el('h3', { className: 'slot' }, '주차별 수행률'),
     summary,
     ...weekly,
     el('p', { className: 'sub' }, '그 주에 마감인 작업 중 완료한 비율입니다.'));
 }
 
+// 진행 현황은 'data' 뒤에 따로 API 를 기다리므로, 먼저 시작한 요청이 늦게 끝나 최신 화면을 덮지 않게 마지막 것만 그린다
+let progressSeq = 0;
+
+// 다시 그리면 카드 · 팀원 줄이 새로 만들어져 키보드 위치가 맨 위로 가고 입력 중인 값이 서버 값으로 바뀐다.
+// 그러면 "1" 까지 쳤을 때 갱신돼 "10" 뒤에 "2" 가 붙어 102 가 저장될 수 있다 — 지금 칸과 친 값을 기억했다가 돌려놓는다 (#69 리뷰)
+function keepFocus(draw) {
+  const active = document.activeElement;
+  const key = active?.dataset?.focus;
+  // 사용자가 고친 값(서버 값과 다름)만 되돌린다 — 포커스만 둔 칸이 다른 사람이 바꾼 값을 덮지 않게 (#75)
+  const typed = active?.tagName === 'INPUT' && active.value !== active.defaultValue ? active.value : null;
+  draw();
+  const next = key && document.querySelector(`[data-focus="${key}"]`);
+  if (!next) return;
+  next.focus();
+  // 숫자 칸은 focus() 만 하면 글자 앞에 커서가 서서 이어 친 숫자가 앞에 붙는다(1 → 51) — 값을 다시 넣어 커서를 끝으로 보낸다
+  if (next.tagName === 'INPUT') {
+    const v = typed ?? next.value;
+    next.value = '';
+    next.value = v;
+  }
+  if (typed !== null && next.value === typed && typed !== next.defaultValue) {
+    // 돌려놓은 값은 사용자가 친 것이라 칸을 떠날 때 저장돼야 한다 — 브라우저에 따라 change 가 안 올 수 있어, 안 왔을 때만 직접 보낸다.
+    // 다시 그려져 칸이 빠지며 생긴 blur 는 건너뛴다 (크롬은 이때 이미 change 로 저장한다)
+    let changed = false;
+    next.addEventListener('change', () => { changed = true; }, { once: true });
+    next.addEventListener('blur', () => setTimeout(() => {
+      if (!changed && next.isConnected && next.value === typed) next.dispatchEvent(new Event('change'));
+    }), { once: true });
+  }
+}
+
 document.addEventListener('data', async (e) => {
   const { members, tasks } = e.detail;
-  if (memberList) drawMembers(members);
-  if ($('#tasks')) drawTasks($('#tasks'), members, tasks);
+  keepFocus(() => {
+    if (memberList) drawMembers(members, tasks);
+    if ($('#tasks')) drawTasks($('#tasks'), members, tasks);
+  });
   if ($('#progress')) {
-    await drawProgress($('#progress'), tasks).catch((error) => {
-      fill($('#progress'), el('p', { className: 'msg-error', role: 'alert' }, error.message));
+    const mine = ++progressSeq;
+    const isLatest = () => mine === progressSeq;
+    await drawProgress($('#progress'), members, tasks, isLatest).catch((error) => {
+      if (isLatest()) fill($('#progress'), el('p', { className: 'msg-error', role: 'alert' }, error.message));
     });
   }
 });

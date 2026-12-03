@@ -138,19 +138,32 @@ document.addEventListener('data', async (event) => {
   }
 });
 
+// 추천 결과를 연 작업. 다시 그릴 때(탭 복귀 · 다른 작업 배정) 결과가 사라지지 않게, 이 작업들은 바뀐 부담률로 다시 추천한다
+const shownFor = new Set();
+
 function drawRecommendations(tasks, members) {
   if (!recommendSlot) return;
 
   const title = el('h2', {}, '담당자 추천');
 
-  const pending = tasks.filter((task) =>
+  const parentIds = new Set(
+    tasks.map((task) => task.parentId).filter(Boolean)
+  );
+  const ownTasks = tasks.filter((task) => !parentIds.has(task.id));
+
+  const pending = ownTasks.filter((task) =>
     task.status !== 'DONE' &&
     task.hours != null &&
     task.assigneeId == null
   );
 
+  // 배정 · 완료 · 삭제로 추천 대상에서 빠진 작업은 잊는다
+  for (const id of shownFor) {
+    if (!pending.some((task) => task.id === id)) shownFor.delete(id);
+  }
+
   if (pending.length === 0) {
-    const unfinished = tasks.filter(
+    const unfinished = ownTasks.filter(
       (task) => task.status !== 'DONE'
     );
 
@@ -193,6 +206,8 @@ function drawRecommendations(tasks, members) {
     return;
   }
 
+  const reopen = [];
+
   const cards = pending.map((task) => {
     const resultBox = el('div', { className: 'slot stack' });
     const errorBox = el('p', {
@@ -202,7 +217,7 @@ function drawRecommendations(tasks, members) {
 
     const recommendButton = el(
       'button',
-      { className: 'btn', type: 'button' },
+      { className: 'btn', type: 'button', ariaExpanded: 'false' },
       '담당자 추천'
     );
 
@@ -266,6 +281,15 @@ function drawRecommendations(tasks, members) {
     );
 
     recommendButton.addEventListener('click', async () => {
+      // 결과가 열려 있으면 접는다. 다시 누르면 바뀐 부담률로 새로 추천한다
+      if (resultBox.childElementCount > 0) {
+        resultBox.replaceChildren();
+        shownFor.delete(task.id);
+        recommendButton.textContent = '담당자 추천';
+        recommendButton.ariaExpanded = 'false';
+        return;
+      }
+
       recommendButton.disabled = true;
       recommendButton.textContent = '추천 계산 중…';
       errorBox.textContent = '';
@@ -279,19 +303,25 @@ function drawRecommendations(tasks, members) {
 
         if (!card.isConnected) return;
 
+        shownFor.add(task.id);
         drawCandidates(resultBox, task, result, members);
       } catch (error) {
         errorBox.textContent = error.message;
       } finally {
+        const open = resultBox.childElementCount > 0;
         recommendButton.disabled = false;
-        recommendButton.textContent = '담당자 추천';
+        recommendButton.textContent = open ? '추천 접기' : '담당자 추천';
+        recommendButton.ariaExpanded = String(open);
       }
     });
+
+    if (shownFor.has(task.id)) reopen.push(recommendButton);
 
     return card;
   });
 
   recommendSlot.replaceChildren(title, ...cards);
+  reopen.forEach((button) => button.click());
 }
 
 function taskDaysLeft(dueDate) {
@@ -396,9 +426,8 @@ function drawCandidates(slot, task, result, members) {
     const button = el(
       'button',
       {
-        className: recommended
-          ? 'btn btn--primary btn--s'
-          : 'btn btn--s',
+        // 추천 후보는 '추천' 배지로 구분하고, 배정 버튼은 모두 같은 색으로 둔다
+        className: 'btn btn--primary btn--s',
         type: 'button'
       },
       '배정'

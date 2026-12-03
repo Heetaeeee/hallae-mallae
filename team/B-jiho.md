@@ -1,331 +1,277 @@
-# B — 분배 기능: 부담률 · 담당자 추천 (박지호)
+# B — 분배 기능: 부담률·담당자 추천 (박지호)
 
-[team/README.md](README.md)의 공용 데이터 형태와 API 형식을 먼저 읽어주세요. 이 문서는 그 위에서 B가 맡을 것만 다룹니다.
+[공용 명세](README.md)의 데이터 형태와 API 계약을 먼저 읽어주세요.
 
-| | 맡는 것 |
+이 문서는 분배 기능과 B가 담당하는 서버·저장소·배포 작업을 다룹니다.
+
+| 구분 | 담당 |
 |---|---|
-| **화면** | 부담률 막대, 담당자 추천 · 배정 패널 — `public/js/load.js` |
-| **계산 규칙** | 작업 부담률, 담당자 추천 — `src/lib/load.js` · 추천 근거 문장 — `src/lib/explain.js` |
-| **서버 API** | `POST /api/recommend` · `GET /api/loads` |
-| **공용** | Express 스캐폴드, 저장 `src/lib/store.js` |
+| 화면 | 부담률 막대, 담당자 추천·배정 패널 — `public/js/load.js` |
+| 계산 규칙 | 부담률·추천 — `src/lib/load.js`, 추천 근거 — `src/lib/explain.js` |
+| 기능 API | `GET /api/loads`, `POST /api/recommend` |
+| 공용 서버 | Express 연결, 저장소, 방 서버 뼈대 |
+| 배포 | Docker 실행 환경, 서버 배포·데이터 유지 |
 
-**안 맡는 것:** AI 세분화 · 블라인드 추정(김권섭), 팀원 · 작업 등록과 진행률(우희태)
+AI 세분화·블라인드 추정은 A, 팀원·작업 관리와 진행률은 C가 담당합니다.
 
----
+## 역할의 핵심
 
-## 이 역할의 핵심 문장
+저장된 팀원·작업 데이터를 기준으로 부담률을 다시 계산하고, 같은 조건에는 같은 순서의 추천 결과를 제공합니다.
 
-**이 서비스의 이름값인 "공정한 분배"를 계산하는 곳입니다.**
+추천은 확정 지시가 아니라 팀의 결정을 돕는 참고 자료입니다. 최종 담당자는 팀이 선택합니다.
 
-제안 이슈에서 받은 지적이 "ChatGPT에 물어도 되는 것 아니냐"였습니다. 답은 **저장되고, 자동으로 다시 계산되고, 항상 같은 결과가 나온다**는 것이고, 그 셋이 B의 코드입니다. 예외(가능한 시간 0, 동률)가 테스트로 박혀 있어야 발표에서 "규칙이 뭔가요"에 바로 답할 수 있습니다.
+가능한 시간 0, 동률, 후보 없음, 과부하, 재추천, 상위 작업 제외 같은 조건은 테스트로 검증합니다.
 
-**B의 스캐폴드와 `store.js` 가 팀 전체의 0순위입니다.** 반나절 안에 올려주세요. A와 C의 API가 전부 이 위에 올라갑니다.
+## 완료한 것
 
----
+B-0부터 B-5까지의 기본 기능은 main에 반영됐습니다.
 
-## 개발 순서
+초기 상세 명세는 [이전 B 지침서](https://github.com/Heetaeeee/hallae-mallae/blob/14ab6a0/team/B-jiho.md)에서 확인할 수 있습니다.
 
-| 순서 | 할 일 | 기다리는 것 | 완료 기준 |
-|---|---|---|---|
-| B-0 | 스캐폴드 + `store.js` | 없음 | `npm start` 로 `public/index.html` 이 뜨고, `store.load()` 가 빈 상태를 돌려줌 |
-| B-1 | `load.js` + 테스트 | 없음 | 아래 테스트 통과 |
-| B-2 | `explain.js` + 테스트 | 없음 | 아래 테스트 통과 |
-| B-3 | `routes/recommend.js` · `loads.js` | C의 members · tasks API (데이터 넣어보기용) | 형식이 [team/README.md](README.md)와 일치 |
-| B-4 | 부담률 막대 화면 (`load.html` 의 `#load`) | C의 `load.html` 뼈대 | 작업을 완료로 바꾸면 막대가 줄어듦 |
-| B-5 | 추천 · 배정 화면 (`load.html` 의 `#recommend`) | C의 `load.html` 뼈대 · `PATCH /api/tasks/:id` | **중간발표 목표 장면 완성** |
-| B-6 | 배포 | 전체 | 무료 플랜 주소로 접속됨 |
-
-**커밋은 표의 한 줄이 한 커밋 이상입니다.** 예: `Chore: Express 스캐폴드와 실행 스크립트 추가` → `Feat: JSON 파일 저장소 추가` → `Test: 부담률 · 추천 케이스 추가` → `Feat: 작업 부담률 계산 추가` → `Feat: 예상 부담률이 가장 낮은 팀원 추천` → `Feat: 담당자 추천 API 추가` → `Feat: 부담률 막대 화면`.
-
----
-
-## B-0. 스캐폴드 + 저장
-
-```
-package.json      "type": "module", scripts: start · test, dependencies: express 만
-server.js         app.listen(process.env.PORT ?? 3000)
-src/app.js        express.json() · express.static('public') · 라우트 연결. app 을 export
-src/routes/       빈 라우터 7개 — members · tasks · progress(C), recommend · loads(B), estimates · breakdown(A)
-src/lib/store.js
-.env.example      PORT= · GEMINI_API_KEY= · GEMINI_MODEL=
-.gitignore        node_modules · .env · data/ 가 들어 있는지 확인
-```
-
-```json
-"scripts": {
-  "start": "node --env-file-if-exists=.env server.js",
-  "test": "node --test"
-}
-```
-
-- 의존성은 `express` 하나입니다. `dotenv` · `nodemon` · `cors` 는 넣지 않습니다 (Node 내장 `--env-file`, `--watch` 로 충분하고, 화면을 같은 서버가 제공하므로 CORS가 필요 없습니다). 과제 조건이 메모리 512MB · 무료 플랜입니다.
-- `express.json({ limit: '10kb' })` 로 본문 크기를 막습니다.
-- **빈 라우터 7개를 미리 연결해 둡니다.** A와 C는 자기 라우터 파일만 채우면 되고 `app.js` 를 건드릴 일이 없어집니다.
-
-### `src/lib/store.js`
-
-```js
-export function load()          // → { members: [], tasks: [] }. 파일이 없으면 빈 상태
-export function save(db)        // data/db.json 에 기록
-export function newId()         // crypto.randomUUID()
-```
-
-- `data/db.json` 한 파일에 전부 저장합니다. DB를 붙이지 않습니다 — 팀 하나, 작업 수십 건 규모입니다.
-- **쓰기는 임시 파일에 쓴 뒤 `rename`** 합니다. 쓰는 도중 서버가 죽어도 기존 파일이 깨지지 않습니다.
-- 파일이 깨져 JSON으로 못 읽으면 조용히 빈 상태로 덮지 말고 **오류를 내고 서버를 멈춥니다.** 데이터를 잃는 것보다 낫습니다.
-- 코드에 한 줄 남깁니다: `// shortcut: 단일 프로세스 · 단일 팀 전제의 JSON 파일, 팀이 여러 개가 되거나 동시 쓰기가 늘면 SQLite 로`
-- 무료 호스팅은 재배포 때 파일이 초기화될 수 있습니다. 발표 전에 시연 데이터를 다시 넣는 순서를 정해 둡니다.
-- 읽기·저장 시 최상위 값이 객체이고 `members`와 `tasks`가 배열인지 검사합니다. 구조가 잘못되면 오류를 내며, 기존 파일을 덮어쓰지 않습니다. 개별 팀원·작업 필드 검사는 입력 검사 함수에서 처리합니다.
----
-
-## B-1. `src/lib/load.js` — 부담률 · 추천
-
-**파일:** `src/lib/load.js`, `test/load.test.js`
-
-전부 **순수 함수**입니다. 파일 · 시간 · 네트워크를 건드리지 않습니다.
-
-```js
-// 완료되지 않았고 hours 가 확정된, 이 팀원의 작업 시간 합
-export function currentHours(memberId, tasks)
-
-// 부담률 %. 가능한 시간이 0 이하면 null
-export function loadPercent(hours, availableHours)
-
-// 새 작업(newHours)을 맡겼을 때의 추천.
-// → { recommendedId, candidates, excluded }  (team/README.md 의 recommend 응답에서 explanation 을 뺀 것)
-export function recommend(members, tasks, newHours)
-```
-
-| 함수 | 규칙 |
-|---|---|
-| `currentHours` | `assigneeId` 가 일치하고 `status !== 'DONE'` 이고 `hours` 가 숫자인 작업만 더한다 |
-| `loadPercent` | `Math.round(hours / availableHours * 100)`. `availableHours <= 0` 이면 `null` |
-| `recommend` | 가능한 시간이 0 이하인 팀원은 `excluded` 로. 나머지는 `projectedLoad` 오름차순 → `currentLoad` 오름차순 → 원래 등록 순서. 첫 번째가 `recommendedId`. 후보가 없으면 `null` |
-
-- 추천 순위는 반올림 전 예상 부담률 → 반올림 전 현재 부담률 → 팀원 등록 순서로 정합니다. 화면과 API 응답의 부담률만 정수로 반올림합니다.
-
-**먼저 쓸 테스트 — 이게 스펙입니다.**
-
-```js
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { currentHours, loadPercent, recommend } from '../src/lib/load.js';
-
-const members = [
-  { id: 'm1', name: '김권섭', availableHours: 10 },
-  { id: 'm2', name: '박지호', availableHours: 10 },
-  { id: 'm3', name: '우희태', availableHours: 0 },
-];
-const t = (o) => ({ id: 'x', status: 'TODO', assigneeId: null, hours: null, dueDate: null, ...o });
-
-test('완료된 작업과 미확정 작업은 현재 작업량에 넣지 않는다', () => {
-  const tasks = [
-    t({ assigneeId: 'm1', hours: 3 }),
-    t({ assigneeId: 'm1', hours: 4, status: 'DONE' }),
-    t({ assigneeId: 'm1', hours: null }),
-    t({ assigneeId: 'm2', hours: 5 }),
-  ];
-  assert.equal(currentHours('m1', tasks), 3);
-});
-test('맡은 작업이 없으면 현재 작업량은 0', () => {
-  assert.equal(currentHours('m1', []), 0);
-});
-
-test('부담률은 (작업량 ÷ 가능한 시간) × 100', () => {
-  assert.equal(loadPercent(6, 10), 60);
-  assert.equal(loadPercent(1, 3), 33);
-});
-test('가능한 시간을 넘으면 100%를 넘는다', () => {
-  assert.equal(loadPercent(12, 10), 120);
-});
-test('가능한 시간이 0이면 부담률은 null', () => {
-  assert.equal(loadPercent(5, 0), null);
-});
-
-test('예상 부담률이 가장 낮은 팀원을 추천한다', () => {
-  const tasks = [t({ assigneeId: 'm1', hours: 6 }), t({ assigneeId: 'm2', hours: 3 })];
-  const r = recommend(members, tasks, 2);
-  assert.equal(r.recommendedId, 'm2');
-  assert.deepEqual(r.candidates.map((c) => [c.memberId, c.currentLoad, c.projectedLoad]),
-    [['m2', 30, 50], ['m1', 60, 80]]);
-});
-test('가능한 시간이 0인 팀원은 추천에서 제외한다', () => {
-  const r = recommend(members, [], 2);
-  assert.deepEqual(r.excluded, [{ memberId: 'm3', name: '우희태', reason: 'NO_AVAILABLE_TIME' }]);
-  assert.ok(!r.candidates.some((c) => c.memberId === 'm3'));
-});
-test('모두 같으면 먼저 등록된 팀원을 추천한다', () => {
-  assert.equal(recommend(members, [], 2).recommendedId, 'm1');
-});
-test('예상 부담률이 같으면 현재 부담률이 낮은 쪽을 추천한다', () => {
-  // b 가 먼저 등록됐지만 현재 부담률은 a 가 낮다. b: 30% → 40%, a: 20% → 40%
-  const ms = [{ id: 'b', name: 'B', availableHours: 20 }, { id: 'a', name: 'A', availableHours: 10 }];
-  const tasks = [t({ assigneeId: 'b', hours: 6 }), t({ assigneeId: 'a', hours: 2 })];
-  assert.equal(recommend(ms, tasks, 2).recommendedId, 'a');
-});
-test('배정할 수 있는 팀원이 없으면 추천은 null', () => {
-  const r = recommend([members[2]], [], 2);
-  assert.equal(r.recommendedId, null);
-  assert.deepEqual(r.candidates, []);
-});
-```
-
----
-
-## B-2. `src/lib/explain.js` — 추천 근거 문장
-
-**파일:** `src/lib/explain.js`, `test/explain.test.js`
-
-추천 결과를 사람이 읽는 한 문장으로 바꿉니다. LLM이 쓰지 않고, `recommend` 가 계산한 값을 받아 **고정 문구**로 만듭니다. 틀린 숫자가 설명에 섞일 수 없습니다.
-
-```js
-// recommend 결과(recommendedId, candidates, excluded)를 받아 한국어 문장을 돌려준다.
-export function explainRecommendation(result)
-```
-
-| 상황 | 문장 |
-|---|---|
-| 추천이 있고 후보가 2명 이상 | `박지호 님이 맡으면 부담률이 30% → 50%로 가장 낮습니다. 다음은 김권섭 님(60% → 100%)입니다.` |
-| 추천이 있고 후보가 1명 | `박지호 님만 배정할 수 있습니다. 맡으면 부담률이 30% → 50%가 됩니다.` |
-| 추천된 사람의 예상 부담률이 100% 초과 | 끝에 ` 누가 맡아도 100%를 넘으니 작업을 나누거나 일정을 조정해 보세요.` |
-| 제외된 팀원이 있음 | 끝에 ` 우희태 님은 가능한 시간이 0이라 제외했습니다.` |
-| 후보가 없음 | `배정할 수 있는 팀원이 없습니다. 가능한 시간을 먼저 입력해 주세요.` |
-
-```js
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { explainRecommendation } from '../src/lib/explain.js';
-
-const jiho = { memberId: 'm2', name: '박지호', currentLoad: 30, projectedLoad: 50 };
-const seop = { memberId: 'm1', name: '김권섭', currentLoad: 60, projectedLoad: 100 };
-
-test('추천 대상과 다음 후보의 부담률 변화를 적는다', () => {
-  const s = explainRecommendation({ recommendedId: 'm2', candidates: [jiho, seop], excluded: [] });
-  assert.match(s, /박지호 님이 맡으면 부담률이 30% → 50%로 가장 낮습니다/);
-  assert.match(s, /김권섭 님\(60% → 100%\)/);
-});
-test('후보가 한 명이면 비교 문장을 쓰지 않는다', () => {
-  const s = explainRecommendation({ recommendedId: 'm2', candidates: [jiho], excluded: [] });
-  assert.match(s, /박지호 님만 배정할 수 있습니다/);
-});
-test('추천 대상도 100%를 넘으면 조정을 권한다', () => {
-  const over = { ...jiho, projectedLoad: 120 };
-  const s = explainRecommendation({ recommendedId: 'm2', candidates: [over], excluded: [] });
-  assert.match(s, /100%를 넘으니/);
-});
-test('제외된 팀원과 이유를 적는다', () => {
-  const s = explainRecommendation({ recommendedId: 'm2', candidates: [jiho],
-    excluded: [{ memberId: 'm3', name: '우희태', reason: 'NO_AVAILABLE_TIME' }] });
-  assert.match(s, /우희태 님은 가능한 시간이 0이라 제외했습니다/);
-});
-test('후보가 없으면 가능한 시간 입력을 안내한다', () => {
-  const s = explainRecommendation({ recommendedId: null, candidates: [], excluded: [] });
-  assert.match(s, /배정할 수 있는 팀원이 없습니다/);
-});
-```
-
-
----
-
-## B-3. `routes/recommend.js` · `routes/loads.js`
-
-```
-POST /api/recommend   { taskId }  → 그 작업의 확정 hours 로 계산
-POST /api/recommend   { hours }   → 아직 등록하지 않은 작업을 가정해 계산
-```
-
-| 검사 | 위반 시 |
-|---|---|
-| `taskId` 의 작업이 없음 | 404 `작업을 찾을 수 없습니다.` |
-| 그 작업의 `hours` 가 `null` | 400 `작업 크기를 먼저 정해 주세요.` |
-| `hours` 가 유한한 숫자가 아니거나 0 이하 · 1000 초과 | 400 `작업 크기는 0보다 큰 숫자로 입력해 주세요.` |
-| 둘 다 없음 | 400 |
-
-- `taskId` 로 계산할 때는 **그 작업 자신을 현재 작업량에서 빼고** 계산합니다. 이미 누군가에게 배정된 작업을 다시 추천받을 때 두 번 세지 않게.
-- 응답은 `recommend(...)` 결과에 `explanation: explainRecommendation(result)` 을 붙입니다.
-- **이 라우트는 담당자를 바꾸지 않습니다.** 계산만 해서 돌려줍니다. 배정은 화면에서 C의 `PATCH /api/tasks/:id { assigneeId }` 를 부릅니다.
-
-```
-GET /api/loads
-→ { members: [{ memberId, name, currentHours, availableHours, load, overloaded }] }
-```
-
-- `currentHours`는 맡은 미완료 작업의 확정 시간 합계, `availableHours`는 팀원이 입력한 작업 가능 시간입니다.
-- 완료된 작업의 `taskId`로 추천을 요청하면 400으로 거절합니다.
-- 추천 API 테스트는 메모리 예시 데이터를 사용하며 실제 저장 파일을 변경하지 않습니다.
-- `load` 는 `loadPercent(currentHours(...), availableHours)`, `overloaded` 는 `load > 100`.
-
----
-
-## B-4. 부담률 막대 — `public/js/load.js`
-
-분배 페이지(`load.html`) 오른쪽의 `#load` 구역을 채웁니다. `"data"` 이벤트가 오면 `GET /api/loads` 를 받아 그대로 그립니다. **화면에서 부담률을 다시 계산하지 않습니다.**
-
-| 항목 | 그리는 법 |
-|---|---|
-| 팀원별 부담률 | 가로 막대는 150% 기준 눈금을 사용하고, 100% 기준선을 표시합니다. 채움은 150%에서 제한하며 숫자는 실제 부담률을 표시합니다 |
-| 과부하 (`overloaded`) | 색을 바꾸고 **"과부하" 글자를 함께** 표시. 색만으로 구분하지 않습니다 |
-| `load: null` | 채움 없는 막대 틀과 "배정 불가" 안내를 표시합니다 |
-| 계산 근거 | 서버가 반환한 `currentHours`와 `availableHours`를 "맡은 미완료 작업 6시간 / 가능한 시간 10시간" 형식으로 표시 |
-
-차트 라이브러리를 쓰지 않습니다. `<div>` 너비로 충분합니다. 이름은 `textContent` 로 넣습니다.
-
----
-
-## B-5. 추천 · 배정 패널 — 중간발표 목표 장면
-
-분배 페이지(`load.html`) 왼쪽의 `#recommend` 구역에 **작업 목록을 직접 그립니다.** C의 작업 카드에 끼워 넣지 않습니다.
-
-- `"data"` 이벤트의 `tasks` 중 **크기 확정(`hours` 있음) + 담당 미정 + 완료 아님** 인 작업마다 카드 하나. 카드 머리(제목 · 세부 작업 표시 · 배지)는 [디자인 가이드](DESIGN.md)의 "작업 카드" 와 같게 그립니다.
-- 카드 안 `.slot` 에 **[담당자 추천]** 버튼 → `POST /api/recommend { taskId }` → 아래 표대로 그립니다.
-- 추천할 작업이 없으면 아래 기준으로 안내 문구와 이동 링크를 구분합니다.
-
-| 상태 | 안내 문구 | 이동 페이지 |
+| 단계 | 구현 | 파일 |
 |---|---|---|
-| 작업 없음 | 아직 작업이 없습니다. 작업을 먼저 등록해 주세요. | 등록 · 진행 (`board.html`) |
-| 모든 작업 완료 | 모든 작업이 완료됐습니다. | 등록 · 진행 (`board.html`) |
-| 미완료·담당 미정 작업의 크기 미확정 | 담당자가 정해지지 않은 작업의 크기가 미확정입니다. 작업 정의 화면에서 크기를 먼저 확정해 주세요. | 작업 정의 (`sizing.html`) |
-| 모든 미완료 작업 배정됨 | 모든 미완료 작업에 담당자가 배정돼 있습니다. | 등록 · 진행 (`board.html`) |
+| B-0 | Express 서버, JSON 파일 저장, 임시 파일 후 이름 변경, 저장 구조 검사 | `server.js`·`src/app.js`·`src/lib/store.js` |
+| B-1 | 부담률·추천, 가능한 시간 0 제외, 반올림 전 비율로 순위 결정 | `src/lib/load.js` |
+| B-2 | 후보 수·과부하·제외 사유에 따른 고정 근거 문장 | `src/lib/explain.js` |
+| B-3 | 부담률·추천 API, 재추천 중복 계산 방지, 완료·상위 작업 추천 거절 | `src/routes/loads.js`·`recommend.js` |
+| B-4 | 부담률 막대, 100% 기준선, 과부하 표시, 시간 계산 근거 | `public/js/load.js` |
+| B-5 | 추천 결과·예상 부담률·배정, 빈 상태 안내 | `public/js/load.js` |
 
-| 화면 요소 | 내용 |
+분배 기능 테스트는 26개입니다.
+
+- 부담률·추천 12개
+- 추천 근거 5개
+- 추천 API 9개
+
+### 상위 작업 중복 계산 보완
+
+[PR #46](https://github.com/Heetaeeee/hallae-mallae/pull/46)에서 반영했습니다.
+
+- 전체 작업 목록으로 상위 작업을 먼저 판별합니다.
+- 부담률·추천 목록·빈 상태 판단에서 상위 작업을 제외합니다.
+- 재추천할 세부 작업을 제거해도 부모가 계산에 다시 들어오지 않습니다.
+- 상위 작업 ID의 추천 요청은 400으로 거절합니다.
+
+### Docker 실행 환경
+
+[PR #52](https://github.com/Heetaeeee/hallae-mallae/pull/52)에서 반영했습니다.
+
+- `DATA_DIR`로 저장 경로 설정
+- Node 22 Alpine 이미지
+- 한국 시간대
+- 일반 사용자 실행
+- 상태 확인
+- 환경 변수·실제 데이터의 이미지 포함 방지
+- 메모리 512MB 제한 실행 확인
+- 컨테이너 교체 후 볼륨의 팀원·작업 유지 확인
+
+실제 Docker 실행용 `.env`에는 빈 `DATA_DIR=`를 넣지 않습니다. 이미지의 `/data` 설정을 사용합니다.
+
+## 입장 코드 서버 뼈대 — main 반영 완료
+
+관련 PR: [PR #56](https://github.com/Heetaeeee/hallae-mallae/pull/56)
+
+### 구현 범위
+
+- 방 코드 생성·입력 검사
+- 방 생성·조회·최초 입장·정원 수정 API
+- 기존 저장 형식 호환
+- 활성화 시 원본 백업·방별 저장 구조 이전
+- 공용 방 코드 검사와 `req.roomCode` 전달
+- 정원 변경으로 최초 공개 조건이 충족될 때 공개 기록 저장
+- 설정 조회 API와 기능 스위치
+- 팀원 이름 검사 함수(C), 공개 처리 함수(A) 재사용
+
+### 저장 형식과 스위치
+
+`ROOMS_ENABLED`는 기본적으로 0 또는 미설정으로 유지합니다.
+
+| 상태 | 저장소 동작 |
 |---|---|
-| 맨 위 한 줄 | 응답의 `explanation` 그대로 |
-| 후보 줄 | 이름, `현재 30% → 예상 50%` 와 두 막대, **[배정]** 버튼. 추천된 사람에는 "추천" 글자 표시 |
-| 제외된 팀원 | "가능한 시간 0 — 제외" |
+| 꺼짐·기존 파일 | 기존 `{ members, tasks }` 형식 유지 |
+| 꺼짐·파일 없음 | 조회만으로 파일 생성하지 않음 |
+| 켜짐·기존 파일 | 백업 후 방별 구조로 이전 |
+| 켜짐·파일 없음 | 새 방별 구조 생성 |
+| 이미 이전된 파일 | 스위치를 꺼도 방별 구조 유지 |
 
-- `candidates` 를 **받은 순서 그대로** 그립니다. 화면에서 다시 정렬하지 않습니다.
-- **[배정] 버튼은 모든 후보에 있습니다.** 추천은 참고 자료이고 결정은 팀이 합니다. 추천된 사람을 자동으로 넣지 않습니다.
-- [배정] → `PATCH /api/tasks/:id { assigneeId }` → `refresh()`. 담당이 정해진 작업은 목록에서 빠지고, 결과는 등록 · 진행 화면 카드의 `담당 박지호` 배지가 보여 줍니다.
-- 서버가 400을 주면 그 문장을 그대로 띄웁니다 (`작업 크기를 먼저 정해 주세요.`).
-- 요청 중에는 버튼을 `disabled`.
+방 기능이 꺼진 기존 형식에서는 저장 없이 기본 방 코드 `LEGACY`를 사용합니다.
+활성화 후 처음 읽으면 `LEGACY`를 제외한 무작위 코드로 이전하고, 해당 코드를 `defaultRoom`에 저장합니다.
+이전 후에는 재조회·재시작·스위치 비활성화에도 저장된 코드를 유지합니다.
+이미 방별 형식으로 이전된 파일의 코드는 변경하지 않습니다.
 
----
+무작위 기본 방 코드 이전 구현과 로컬 테스트를 완료했습니다.
+해당 변경은 PR #77로 main에 반영했고, 2026-11-27 운영 배포와 활성화를 완료했습니다.
+
+`loadRoom('LEGACY')`·`saveRoom('LEGACY', room)`도 기존 형식에 대응하므로, 다른 담당자가 라우터를 미리 전환할 수 있습니다.
+
+기존 형식에는 방 메타데이터를 저장하지 않습니다. 임시 정원은 등록 인원 이상으로 구성합니다.
+
+방별 형식의 기본 방도 정원이 등록 인원보다 작아지지 않도록 보정합니다. 일반 방의 정원은 자동으로 늘리지 않습니다.
+
+이미 이전된 파일을 이전 코드로 읽으려면 백업 복원이 필요합니다. 스위치를 끄는 것만으로 저장 형식이 복원되지는 않습니다.
+
+### B API 방별 전환
+
+[PR #59](https://github.com/Heetaeeee/hallae-mallae/pull/59)에서 main에 반영.
+
+부담률 조회와 담당자 추천은 `loadRoom(req.roomCode)`로 요청에 연결된 방의 데이터만 읽습니다.
+
+`test/room-load-api.test.js`의 통합 테스트 6개로 다음을 확인합니다.
+
+- 같은 팀원 ID라도 방별 작업량과 부담률을 분리
+- 방별 작업량에 따른 추천 결과 분리
+- 다른 방에만 있는 작업 ID의 추천 요청 거부
+- 조회·추천 전후 저장 데이터 보존
+- 활성화 상태에서 방 코드 누락·잘못된 형식 거부
+- 비활성화 상태에서 헤더와 관계없이 기본 방 사용
+
+라우터와 공용 화면의 방별 전환은 main에 반영됐습니다.
+운영 환경은 2026-11-27부터 `ROOMS_ENABLED=1`로 실행 중입니다.
+
+### 테스트
+
+무작위 기본 방 코드 이전 변경을 포함한 공용 방 서버 뼈대 테스트는 49개입니다.
+
+- 방 규칙·변환 12개
+- 저장소 12개
+- 방 API 18개
+- 공용 방 코드 검사 7개
+
+무작위 기본 방 코드 이전과 기존 저장소 호환 검증을 포함해
+전체 테스트 194개가 통과했습니다.
+
+- 활성화 시 `LEGACY`를 제외한 무작위 코드로 이전
+- 재조회·저장소 객체 재생성 후 같은 코드 유지
+- 기존 팀원·작업과 이전 전 백업 보존
+- 비활성 상태의 기존 형식과 `LEGACY` 호환 유지
+- 이미 방별 형식으로 이전된 파일의 코드·데이터 보존
+
+### 공용 화면 방 정보·정원 동기화 보완 — 2026-12-01
+
+`public/js/api.js`에서 다음 문제를 보완했습니다.
+
+- 다른 탭에서 방·참여자가 바뀌면 화면을 다시 불러와 새 참여 정보를 반영
+- 요청 중 참여 정보가 바뀌면 이전 응답을 화면과 브라우저 저장값에 반영하지 않음
+- 이름만 변경된 경우는 방·참여자 변경과 구분
+- 정원 조회는 마지막 요청만 반영하고 오래된 응답·오류는 무시
+- 정원 저장 시 이전 조회를 무효화하고 저장 중 새 조회를 막음
+- 현재 탭의 나가기·본인 삭제·방 오류 이동은 늦은 응답의 새로고침으로 덮지 않음
+- 입장 화면에서는 다른 탭의 참여 정보 변경에도 작성 중인 입력을 유지
+
+`test/room-context-sync.test.js`에 회귀 테스트 11개를 추가했습니다.
+PR #89까지 반영된 기존 205개와 합쳐 전체 216개가 통과했습니다.
+
+최초 구현은 로컬 브라우저의 일반 탭 두 개에서 방 전환과 나가기 동기화를 확인했습니다.
+리뷰 후 추가한 현재 탭의 이탈 처리와 입장 화면 예외는 자동 회귀 테스트로 검증했습니다.
+
+위 내용은 작업 브랜치의 구현·검증 결과이며, main 병합과 운영 재배포 완료 기록은 아닙니다.
+
+### 방별 연결과 통합 점검 현황
+
+main `3f8e69b` 기준으로 A·B·C API의 방별 전환, 입장 화면,
+브라우저의 방 코드 전달, 기존 팀원 재입장이 반영됐습니다.
+
+별도 임시 데이터로 방별 팀원·작업 분리, 재입장, 추정 공개 조건,
+추천·배정과 완료 후 부담률 감소를 확인했습니다.
+상세 검증 기록은 [배포 기록](DEPLOY.md)을 참고합니다.
+삭제된 팀원이 입장 화면으로 돌아가고, 재입장 목록에서 제외되는 것도 확인했습니다.
+
+### 운영 활성화 완료 — 2026-11-27
+
+- PR #77의 무작위 기본 방 코드 이전과 PR #78의 체험 방을 포함한 `9eab40e` 배포
+- 활성화 전 기존 형식 데이터와 수동 백업 확인
+- 운영 환경에 `ROOMS_ENABLED=1` 적용
+- 무작위 기본 방 코드 생성과 기존 팀원으로 재입장 확인
+- 기존 팀원 3명·작업 1개 보존 확인
+- 운영 체험 방의 코드·초기 데이터 분리와 임시 방 안내 확인
+- 기존 방과 체험 방의 데이터 분리 확인
+
+추정 공개·추천·배정·완료 후 부담률 감소 흐름은
+2026-11-29 운영 주소의 새 체험 방에서도 확인했습니다.
+
+## 서버 배포 현황 — 2026-11-29
+
+배포 주소: [할래말래](https://hallaemallae.duckdns.org)
+
+- AWS EC2 Ubuntu 24.04에서 Docker 컨테이너 실행
+- nginx와 Let's Encrypt로 HTTPS 연결
+- 인증서 갱신 모의 검사 통과
+- 컨테이너 `healthy`, 재시작 정책 `unless-stopped`
+- `3oss-data` 볼륨을 `/data`에 연결
+- 서버·컨테이너의 한국 시간대 확인
+- 서버 재부팅 및 컨테이너 교체 후 데이터 보존 확인
+- 최신 배포 커밋 `035455b` — PR #79·#80·#81 반영, 방 기능 활성 유지
+- 이전 이미지 `3oss:before-update-20261129-151802` 보존
+- 업데이트 직전 백업 `before-update-20261129-151802.json` 보관
+- 새 체험 방에서 추정 공개·추천·배정·완료 후 부담률 감소 확인
+- 날짜별 업데이트·활성화 직전 백업 보관
+- 11월 26일·27일 날짜별 백업 파일 생성 및 권한 600 확인
+- 27일 백업을 별도 테스트 볼륨에 복원하고 원본·복원 파일·앱 데이터 일치 확인
+- 실제 운영 볼륨 복구는 미수행
+
+운영 절차와 상세 검증 결과는 [배포 기록](DEPLOY.md)을 참고합니다.
+
+## 남은 작업
+
+| 작업 | 완료 기준 |
+|---|---|
+| 배포 데이터 정리 | 불필요한 테스트 작업을 정리하고 발표용 데이터 준비 |
+| 문서 최종 정리 | 배포 상태·API·제한 사항을 최종 구현과 일치시킴 |
+| 시연 리허설 | 접속·데이터·백업을 확인하고 발표 흐름 점검 |
+
+## 마감까지 일정
+
+최종 마감은 12월 3일, 기능 동결은 11월 28일 기준입니다.
+
+전체 계획은 [상태 문서](https://github.com/Heetaeeee/hallae-mallae/blob/kwonseop/status-check/team/STATUS.md), 현재 운영 절차는 [배포 기록](DEPLOY.md)을 확인합니다.
+
+| 기간 | B 작업 |
+|---|---|
+| 11/19~11/23 | 상위 작업 계산 보완·Docker 준비 완료, 방 서버 뼈대 리뷰·병합 |
+| 11/24~11/28 | B API 방별 전환, 체험 데이터, 서버 배포, 전원 전환 후 활성화·통합 검증 |
+| 11/29~12/1 | 배포 주소 점검, 오류 수정, 문서 정리 |
+| 12/2 | 시연 리허설, 접속·데이터·백업 확인 |
+| 12/3 | 제출 |
+
+AWS 계정·비용·운영 담당은 팀 합의를 확인하고 진행합니다. 평가가 끝날 때까지 배포 서버를 유지합니다.
 
 ## 마무리 점검표
 
-- [ ] `npm test` 에서 B의 테스트 23개가 통과한다
-- [ ] 서버를 껐다 켜도 팀원 · 작업이 남아 있다
-- [ ] 가능한 시간 0인 팀원이 추천 후보에 나오지 않는다
-- [ ] 작업을 `DONE` 으로 바꾸면 **새로고침 없이** 그 팀원의 막대가 줄어든다
-- [ ] 추천된 사람이 아닌 다른 사람에게도 배정할 수 있다
-- [ ] 이미 배정된 작업을 다시 추천받아도 그 작업이 두 번 세지지 않는다
-- [ ] 이상한 본문(문자열 시간, 음수, 없는 id)에 500이 아니라 400 · 404가 난다
-- [ ] 무료 플랜에 배포해 주소로 접속된다
+### 분배 기능
 
-## 발표 기준 일정
+- [x] 분배 기능 테스트 26개 통과
+- [ ] 가능한 시간 0인 팀원은 추천에서 제외
+- [x] 완료 처리 후 화면 갱신을 통해 부담률 감소
+- [ ] 추천되지 않은 다른 후보에게도 배정 가능
+- [ ] 재추천 시 대상 작업을 중복 계산하지 않음
+- [ ] 상위 작업의 시간이 계산에 포함되지 않음
+- [ ] 완료·상위 작업 추천 요청 거절
+- [ ] 잘못된 입력에 400·404와 안내 문장 반환
 
-전체 일정과 완성 기준은 [team/README.md](README.md#일정--발표를-기준으로-세-구간)에 있습니다. 아래는 B의 몫입니다.
+### 방 서버
 
-| 구간 | 해야 할 일 | 위 순서 |
-|---|---|---|
-| **중간발표 전** | **스캐폴드 · `store.js` (반나절 안에)** → 부담률 · 추천 · 근거 문장 규칙과 테스트 → `/api/loads` · `/api/recommend` → 부담률 막대 → 추천 · 배정 패널 | B-0 ~ B-5 의 기본 흐름 |
-| **중간발표 이후** | 과부하(100% 초과) 표시, 가능한 시간 0 · 동률 · 후보 없음 화면, 이미 배정된 작업 재추천 시 중복 계산 방지, 잘못된 본문에 400 · 404, 저장 안전(임시 파일 후 rename · 깨진 파일 감지), **무료 플랜 배포** | B-3 ~ B-6 의 나머지 |
-| **최종발표 전 완성** | 테스트 23개 통과, 마무리 점검표 전부 체크, 배포 주소 접속 확인, 시연용 데이터 넣는 순서 정리, 시연 리허설 | 마무리 점검표 |
+- [x] 공용 방 테스트 49개 통과
+- [ ] 꺼진 상태의 기존 파일 형식 유지
+- [ ] 조회만으로 기존 파일 변경·생성하지 않음
+- [ ] 활성화 시 원본 백업·이전
+- [ ] 이미 이전된 데이터 재이전하지 않음
+- [ ] 기본 방 정원이 등록 인원 이상
+- [ ] 다른 방 저장 시 무관한 방 보존
+- [ ] 정원 변경에 따른 공개 기록 저장
+- [ ] 모든 담당자의 전환 전에는 스위치를 켜지 않음
 
-**중간발표에서 보여줄 것:** 크기가 정해진 작업에 [담당자 추천] → 근거 문장과 예상 부담률 → 배정 → 막대가 바뀌는 것.
+### 배포
 
-## 발표에서 시연할 것
+- [x] 배포 주소로 접속 가능
+- [x] 컨테이너 교체·서버 재시작 후 데이터 유지
+- [ ] API 키와 실제 데이터가 저장소·이미지에 포함되지 않음
+- [x] 별도 테스트 볼륨에서 백업 복원과 앱의 데이터 읽기 확인 — 실제 운영 볼륨 복구는 미수행
+- [x] 배포 방법과 주소를 문서에 기록
 
-새 작업에 [담당자 추천] → 근거 문장과 예상 부담률 → 추천되지 않은 사람에게도 배정할 수 있음을 보여주고 배정 → 막대 변화. 이어서 한 팀원의 가능한 시간을 0으로 바꿔 추천에서 제외되는 것.
+## 발표 시연
 
-**받을 질문** — "동률이면요?" · "가능한 시간이 0이면요?" · "100%를 넘으면요?" 에 테스트 이름으로 답합니다.
+새 작업에 담당자 추천 → 근거와 예상 부담률 확인 → 팀이 담당자 선택·배정 → 부담률 변화 순서로 보여줍니다.
+
+가능한 시간 0인 팀원의 제외, 동률 처리, 과부하, 상위 작업 제외도 설명합니다.
+
+방 기능은 전체 전환이 완료된 뒤 서로 다른 두 방의 데이터가 섞이지 않는 장면을 확인합니다.

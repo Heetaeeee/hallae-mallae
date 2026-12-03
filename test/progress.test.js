@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { progressPercent, daysLeft, doneShare } from '../src/lib/progress.js';
+import { progressPercent, daysLeft, doneShare, doneCounts, withDescendants } from '../src/lib/progress.js';
 
 const t = (o) => ({ id: 'x', status: 'TODO', assigneeId: null, hours: null, dueDate: null, ...o });
 
@@ -36,12 +36,41 @@ test("완료 작업 비중은 완료한 예상 시간의 비율과 시간을 함
   assert.deepEqual(doneShare("m1", tasks), { percent: 75, hours: 6, totalHours: 8 });
   assert.deepEqual(doneShare("m2", tasks), { percent: 25, hours: 2, totalHours: 8 });
 });
+test('담당자가 없는 완료 작업도 전체 시간에 들어가고, 담당 미정 몫으로 따로 셀 수 있다', () => {
+  // 삭제된 팀원이 끝낸 4시간 → 담당 미정. 남은 팀원 비중을 더해도 60% 라서 나머지 40% 를 따로 보여 준다
+  const tasks = [t({ assigneeId: 'm1', hours: 6, status: 'DONE' }), t({ assigneeId: null, hours: 4, status: 'DONE' })];
+  assert.deepEqual(doneShare('m1', tasks), { percent: 60, hours: 6, totalHours: 10 });
+  assert.deepEqual(doneShare(null, tasks), { percent: 40, hours: 4, totalHours: 10 });
+});
 test("완료된 작업이 없으면 비중은 0", () => {
   assert.deepEqual(doneShare("m1", []), { percent: 0, hours: 0, totalHours: 0 });
 });
 test('크기가 정해지지 않은 완료 작업은 세지 않는다', () => {
   const tasks = [t({ assigneeId: 'm1', hours: null, status: 'DONE' })];
   assert.deepEqual(doneShare("m1", tasks), { percent: 0, hours: 0, totalHours: 0 });
+});
+
+test('완료 건수는 크기 미정으로 끝낸 작업도 세고, 그중 크기 미정 건수를 따로 준다', () => {
+  // 크기를 안 정하고 끝낸 작은 수정 2건 — 비중(시간)에는 0 이지만 건수로는 보여야 한다
+  const tasks = [
+    t({ assigneeId: 'm1', hours: 3, status: 'DONE' }),
+    t({ assigneeId: 'm1', hours: null, status: 'DONE' }),
+    t({ assigneeId: 'm1', hours: null, status: 'DONE' }),
+    t({ assigneeId: 'm1', hours: 5, status: 'DOING' }),
+    t({ assigneeId: 'm2', hours: 2, status: 'DONE' }),
+  ];
+  assert.deepEqual(doneCounts('m1', tasks), { count: 3, unsized: 2 });
+  assert.deepEqual(doneCounts('m2', tasks), { count: 1, unsized: 0 });
+  assert.deepEqual(doneCounts('m3', tasks), { count: 0, unsized: 0 });
+});
+test('완료 건수에서 상위 작업은 빼고, 담당 미정 완료도 따로 셀 수 있다', () => {
+  const tasks = [
+    t({ id: 'p', assigneeId: 'm1', status: 'DONE' }),
+    t({ id: 'c', parentId: 'p', assigneeId: 'm1', hours: 1, status: 'DONE' }),
+    t({ id: 'n', status: 'DONE' }),
+  ];
+  assert.deepEqual(doneCounts('m1', tasks), { count: 1, unsized: 0 });
+  assert.deepEqual(doneCounts(null, tasks), { count: 1, unsized: 1 });
 });
 
 import { weeklyRates } from '../src/lib/progress.js';
@@ -92,4 +121,10 @@ test('주차별 수행률도 상위 작업을 세지 않는다', () => {
 });
 test('세부 작업이 없는 작업은 그대로 센다', () => {
   assert.equal(progressPercent([t({ id: 'p' }), t({ id: 'q', status: 'DONE' })]), 50);
+});
+
+test('작업을 지우면 세부 작업과 그 아래 작업까지 함께 지울 id 로 고른다', () => {
+  const tasks = [t({ id: 'p' }), t({ id: 'c1', parentId: 'p' }), t({ id: 'g', parentId: 'c1' }), t({ id: 'other' })];
+  assert.deepEqual([...withDescendants('p', tasks)].sort(), ['c1', 'g', 'p']);
+  assert.deepEqual([...withDescendants('other', tasks)], ['other']);
 });

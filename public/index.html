@@ -6,12 +6,14 @@
 <title>할래말래</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="purple.css">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
 </head>
-<body>
-<div class="page">
+<body class="screen-index">
+<div class="page page--home">
   <!-- 공용 머리말: 네 화면이 똑같이 씁니다. 바꿀 때는 네 파일을 함께 고칩니다 -->
   <header class="stack">
-    <h1>할래말래</h1>
+    <h1 class="brand"><a href="intro.html"><img class="brand-logo" src="logo.svg" width="36" height="36" alt="">할래말래</a></h1>
     <nav class="nav" aria-label="화면">
       <a href="./" aria-current="page">홈</a>
       <a href="board.html">등록 · 진행</a>
@@ -21,8 +23,9 @@
     <p id="app-error" class="msg-error" role="alert"></p>
   </header>
 
+  <section class="home-welcome page-lead"><p class="eyebrow">우리 팀의 작업 공간</p><h2>함께 정하고,<br><span>함께 끝내요.</span></h2><p class="sub">가능한 시간과 맡은 작업으로 부담률을 계산하고, 새 작업을 누가 맡으면 공정한지 추천합니다.</p></section>
+
   <main class="stack stack--wide">
-    <p class="sub">가능한 시간과 맡은 작업으로 부담률을 계산하고, 새 작업을 누가 맡으면 공정한지 추천합니다.</p>
     <a class="card stack" href="board.html">
       <h2>1. 등록 · 진행</h2>
       <p class="sub">팀원과 작업을 등록하고 작업 보드에서 상태를 바꿉니다.</p>
