@@ -297,7 +297,7 @@ function showRoomBar(room) {
     error,
     room.demo
       ? make('p', {
-        textContent: '체험 방 — 임시 방이라 보통 24시간 뒤 지워집니다. 실제 팀은 나가기 후 새 방을 만들어 주세요.'
+        textContent: '체험 방 — 임시 방이라 생성 후 24시간이 지났거나 체험 방이 많으면 새 체험 방 생성 시 삭제될 수 있습니다. 실제 팀은 나가기 후 새 방을 만들어 주세요.'
       })
       : ''
   );
