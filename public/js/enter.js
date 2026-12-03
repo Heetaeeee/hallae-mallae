@@ -81,7 +81,7 @@ function startView() {
     el('section', { className: 'panel stack' }, el('h2', {}, '새 방 만들기'),
       el('p', { className: 'sub' }, '팀 이름과 팀원 수를 정하면 방 코드가 나옵니다. 정원이 차고 등록된 전원이 제출하면 추정이 공개됩니다.'), createForm),
     el('section', { className: wantDemo ? 'panel panel--pick stack' : 'panel stack' }, el('h2', {}, '먼저 둘러보기'),
-      el('p', { className: 'sub' }, '예시 팀이 들어 있는 체험 방을 새로 만들어 들어갑니다. 다른 사람과 섞이지 않습니다. 임시 방이라, 누군가 체험 방을 새로 만들 때 만든 지 24시간이 지났으면 지워집니다. 체험 방이 50개까지 차면 24시간 전이라도 오래된 것부터 지워집니다.'),
+      el('p', { className: 'sub' }, '예시 팀이 든 나만의 체험 방을 새로 만듭니다. ', el('small', {}, '임시 방이라 보통 24시간 뒤 지워집니다(체험 방이 많으면 더 일찍).')),
       el('div', {}, demoButton), demoError));
   (wantDemo ? demoButton : code).focus();
 }
@@ -140,7 +140,7 @@ function showRoom(room, { created = false, demoMembers = null } = {}) {
     el('section', { className: 'panel stack' },
       el('div', { className: 'between' }, el('h2', {}, room.name), el('span', { className: 'badge' }, `${room.memberCount} / ${room.size}명 입장`)),
       created ? el('p', { className: 'sub' }, '방을 만들었습니다. 이 코드를 팀원에게 알려 주세요.') : null,
-      demoMembers ? el('p', { className: 'sub' }, '체험 방입니다. 임시 방이라, 누군가 체험 방을 새로 만들 때 만든 지 24시간이 지났으면 지워집니다. 체험 방이 50개까지 차면 24시간 전이라도 오래된 것부터 지워집니다. 실제 팀은 새 방을 만들어 주세요.') : null,
+      demoMembers ? el('p', { className: 'sub' }, '체험 방입니다. 임시 방이라 보통 24시간 뒤 지워집니다(체험 방이 많으면 더 일찍). 실제 팀은 새 방을 만들어 주세요.') : null,
       codeBlock(room),
       el('div', {}, back)),
     demoMembers ? null : el('section', { className: 'panel stack' }, el('h2', {}, '처음 참여'),

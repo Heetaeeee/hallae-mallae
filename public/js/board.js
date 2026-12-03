@@ -5,6 +5,11 @@ import { api, refresh, roomsEnabled, savedRoom } from './api.js';
 // 폼은 noValidate — 브라우저 기본 경고 대신 서버의 안내 문장을 폼 아래에 띄운다
 const $ = (s) => document.querySelector(s);
 const STATUS = { TODO: '할 일', DOING: '진행 중', DONE: '완료' };
+// 보드 칸(할 일 · 진행 중 · 완료)마다 따로 접는다 — 다시 그리거나 새로고침해도 접힌 채로(sizing.js 의 묶음 접기와 같은 방식)
+const FOLDED = 'board:folded';
+const folded = (() => {
+  try { return new Set(JSON.parse(localStorage.getItem(FOLDED) ?? '[]')); } catch { return new Set(); }
+})();
 
 // el('p', { className: 'sub' }, '글자', 다른요소) — 문자열 자식은 글자로만 들어간다
 function el(tag, { dataset, ...props } = {}, ...children) {
@@ -210,9 +215,18 @@ function drawTasks(slot, members, tasks) {
   }
   fill(slot, el('div', { className: 'board' }, ...Object.entries(STATUS).map(([key, label]) => {
     const list = tasks.filter((t) => t.status === key);
-    return el('div', { className: 'stack' },
-      el('div', { className: 'between' }, el('h3', {}, label), el('span', { className: 'badge' }, String(list.length))),
-      ...list.map((t) => taskCard(t, members, tasks)));
+    const toggle = el('span', { className: 'group-toggle-label' });
+    const column = el('details', { className: 'group', open: !folded.has(key) },
+      el('summary', {}, el('h3', {}, label), el('span', { className: 'badge' }, String(list.length)), toggle),
+      el('div', { className: 'stack' }, ...list.map((t) => taskCard(t, members, tasks))));
+    const update = () => { toggle.textContent = column.open ? '접기' : '펼치기'; };
+    update();
+    column.addEventListener('toggle', () => {
+      update();
+      if (column.open) folded.delete(key); else folded.add(key);
+      try { localStorage.setItem(FOLDED, JSON.stringify([...folded])); } catch { /* 새로고침하면 다시 펼쳐질 뿐 */ }
+    });
+    return column;
   })));
 }
 
