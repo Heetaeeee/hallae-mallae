@@ -44,10 +44,13 @@ function enterAs(room, member, demo = room.demo === true) {
 // ---------- ① 시작: 코드로 들어가기 · 새 방 만들기 · 체험 방 ----------
 
 function startView() {
+  // 인트로의 "체험 방 둘러보기"(enter.html#demo)로 왔으면 체험 방 버튼을 강조하고 초점도 거기에 — 한 번만("다른 방으로"로 돌아오면 평소대로)
+  const wantDemo = location.hash === '#demo';
+  if (wantDemo) history.replaceState(null, '', location.pathname + location.search);
   const code = el('input', { maxLength: 6, autocomplete: 'off', placeholder: '예: K7M2QX', inputMode: 'text' });
   const joinForm = form([field('방 코드', code)], '들어가기', async () => {
     showRoom(await api(`/api/rooms/${encodeURIComponent(code.value.trim().toUpperCase())}`));
-  });
+  }, { primary: !wantDemo });
 
   const name = el('input', { maxLength: 50, placeholder: '예: 3조 할래말래' });
   const size = el('input', { type: 'number', min: '1', max: '20', step: '1', inputMode: 'numeric', placeholder: '예: 3' });
@@ -58,7 +61,7 @@ function startView() {
 
   const demoError = el('p', { className: 'msg-error', role: 'alert' });
   // 체험 방 — POST /api/rooms/demo 가 누를 때마다 예시 팀이 든 새 방을 만든다
-  const demoButton = el('button', { className: 'btn', type: 'button' }, '체험 방으로 들어가기');
+  const demoButton = el('button', { className: wantDemo ? 'btn btn--primary' : 'btn', type: 'button' }, '체험 방으로 들어가기');
   demoButton.addEventListener('click', async () => {
     demoButton.disabled = true;
     demoError.textContent = '';
@@ -77,10 +80,10 @@ function startView() {
       el('p', { className: 'sub' }, '팀원에게 받은 방 코드 6자리를 넣어 주세요.'), joinForm),
     el('section', { className: 'panel stack' }, el('h2', {}, '새 방 만들기'),
       el('p', { className: 'sub' }, '팀 이름과 팀원 수를 정하면 방 코드가 나옵니다. 정원이 차고 등록된 전원이 제출하면 추정이 공개됩니다.'), createForm),
-    el('section', { className: 'panel stack' }, el('h2', {}, '먼저 둘러보기'),
-      el('p', { className: 'sub' }, '예시 팀이 들어 있는 체험 방을 새로 만들어 들어갑니다. 다른 사람과 섞이지 않습니다. 임시 방이라, 누군가 체험 방을 새로 만들 때 만든 지 24시간이 지났으면 지워집니다. 체험 방이 50개까지 차면 24시간 전이라도 오래된 것부터 지워집니다.'),
+    el('section', { className: wantDemo ? 'panel panel--pick stack' : 'panel stack' }, el('h2', {}, '먼저 둘러보기'),
+      el('p', { className: 'sub' }, '예시 팀이 든 나만의 체험 방을 새로 만듭니다. ', el('small', {}, '임시 방이라 생성 후 24시간이 지났거나 체험 방이 많으면 새 체험 방 생성 시 삭제될 수 있습니다.')),
       el('div', {}, demoButton), demoError));
-  code.focus();
+  (wantDemo ? demoButton : code).focus();
 }
 
 // ---------- ② 방 확인: 코드 크게 · 복사 → 처음 참여 / 기존 팀원 ----------
@@ -137,7 +140,7 @@ function showRoom(room, { created = false, demoMembers = null } = {}) {
     el('section', { className: 'panel stack' },
       el('div', { className: 'between' }, el('h2', {}, room.name), el('span', { className: 'badge' }, `${room.memberCount} / ${room.size}명 입장`)),
       created ? el('p', { className: 'sub' }, '방을 만들었습니다. 이 코드를 팀원에게 알려 주세요.') : null,
-      demoMembers ? el('p', { className: 'sub' }, '체험 방입니다. 임시 방이라, 누군가 체험 방을 새로 만들 때 만든 지 24시간이 지났으면 지워집니다. 체험 방이 50개까지 차면 24시간 전이라도 오래된 것부터 지워집니다. 실제 팀은 새 방을 만들어 주세요.') : null,
+      demoMembers ? el('p', { className: 'sub' }, '체험 방입니다. 임시 방이라 생성 후 24시간이 지났거나 체험 방이 많으면 새 체험 방 생성 시 삭제될 수 있습니다. 실제 팀은 새 방을 만들어 주세요.') : null,
       codeBlock(room),
       el('div', {}, back)),
     demoMembers ? null : el('section', { className: 'panel stack' }, el('h2', {}, '처음 참여'),
