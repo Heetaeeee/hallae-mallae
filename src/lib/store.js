@@ -8,6 +8,7 @@ import {
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { seed } from './seed.js';
 
 const dbPath = fileURLToPath(
     new URL('../../data/db.json', import.meta.url)
@@ -37,6 +38,7 @@ export function load() {
     }
     catch (error) {
         if (error.code === 'ENOENT') {
+            if (process.env.DEMO_SEED === '1') return seed();
             return {
                 members: [],
                 tasks: []
