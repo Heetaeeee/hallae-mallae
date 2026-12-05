@@ -11,6 +11,14 @@ const patchInOrder = createPatchQueue((path, body) =>
 // 폼은 noValidate — 브라우저 기본 경고 대신 서버의 안내 문장을 폼 아래에 띄운다
 const $ = (s) => document.querySelector(s);
 const STATUS = { TODO: '할 일', DOING: '진행 중', DONE: '완료' };
+const taskSearch = $('#task-search');
+const taskSearchStatus = $('#task-search-status');
+let boardLoaded = false;
+
+const normalizeSearch = (value) => String(value ?? '')
+  .normalize('NFC').trim().toLocaleLowerCase('ko-KR');
+
+taskSearch?.addEventListener('input', applyTaskSearch);
 // 보드 칸(할 일 · 진행 중 · 완료)마다 따로 접는다 — 다시 그리거나 새로고침해도 접힌 채로(sizing.js 의 묶음 접기와 같은 방식)
 const FOLDED = 'board:folded';
 const folded = (() => {
@@ -229,7 +237,10 @@ function taskCard(task, members, tasks) {
   });
 
   // 보드는 상태별 칸이라 세부 작업이 흩어진다. 묶지 않고 큰 작업엔 진행 막대, 세부 작업엔 큰 작업 이름으로 잇는다 (DESIGN "보드 카드만 다른 점")
-  return el('article', { className: parent ? 'card card--sub stack' : 'card stack' },
+  return el('article', {
+    className: parent ? 'card card--sub stack' : 'card stack',
+    dataset: { taskTitle: task.title }
+  },
     parent ? el('p', { className: 'badge badge--parent', title: parent.title }, parent.title, el('span', { className: 'sr-only' }, '의 세부 작업')) : null,
     el('div', { className: 'between' }, el('h3', {}, task.title), status),
     kids.length ? meter(`세부 작업 ${kids.length}개 · 완료 ${kidsDone}개`, `${Math.round(kidsPercent)}%`, kidsPercent, 'meter meter--s') : null,
@@ -241,24 +252,111 @@ function taskCard(task, members, tasks) {
 
 function drawTasks(slot, members, tasks) {
   if (tasks.length === 0) {
-    fill(slot, el('p', { className: 'sub' }, '아직 작업이 없습니다. 위에서 첫 작업을 등록하세요.'));
+    fill(
+      slot,
+      el('p', { className: 'sub' },
+        '아직 작업이 없습니다. 위에서 첫 작업을 등록하세요.')
+    );
     return;
   }
-  fill(slot, el('div', { className: 'board' }, ...Object.entries(STATUS).map(([key, label]) => {
-    const list = tasks.filter((t) => t.status === key);
-    const toggle = el('span', { className: 'group-toggle-label' });
-    const column = el('details', { className: 'group', open: !folded.has(key) },
-      el('summary', {}, el('h3', {}, label), el('span', { className: 'badge' }, String(list.length)), toggle),
-      el('div', { className: 'stack' }, ...list.map((t) => taskCard(t, members, tasks))));
-    const update = () => { toggle.textContent = column.open ? '접기' : '펼치기'; };
-    update();
-    column.addEventListener('toggle', () => {
+
+  fill(slot, el('div', { className: 'board' },
+    ...Object.entries(STATUS).map(([key, label]) => {
+      const list = tasks.filter((t) => t.status === key);
+      const toggle = el('span', { className: 'group-toggle-label' });
+
+      const column = el('details', {
+        className: 'group',
+        open: !folded.has(key),
+        dataset: { status: key }
+      },
+        el('summary', {},
+          el('h3', {}, label),
+          el('span', {
+            className: 'badge',
+            dataset: { taskCount: key }
+          }, String(list.length)),
+          toggle
+        ),
+        el('div', { className: 'stack' },
+          ...list.map((t) => taskCard(t, members, tasks)))
+      );
+
+      const update = () => {
+        toggle.textContent = column.open ? '접기' : '펼치기';
+      };
+
       update();
-      if (column.open) folded.delete(key); else folded.add(key);
-      try { localStorage.setItem(FOLDED, JSON.stringify([...folded])); } catch { /* 새로고침하면 다시 펼쳐질 뿐 */ }
-    });
-    return column;
-  })));
+
+      column.addEventListener('toggle', () => {
+        update();
+
+        // 검색용 펼치기는 기존 접기 설정에 저장하지 않는다.
+        if (
+          !column.isConnected ||
+          normalizeSearch(taskSearch?.value)
+        ) {
+          return;
+        }
+
+        if (column.open) folded.delete(key);
+        else folded.add(key);
+
+        try {
+          localStorage.setItem(FOLDED, JSON.stringify([...folded]));
+        } catch {
+          // 저장하지 못하면 새로고침할 때 다시 펼쳐진다.
+        }
+      });
+
+      return column;
+    })
+  ));
+}
+
+// 카드를 숨기기만 하므로 원래 작업 목록·부모 관계·진행률 계산은 유지한다.
+function applyTaskSearch() {
+  const slot = $('#tasks');
+  if (!slot || !boardLoaded) return;
+
+  const query = normalizeSearch(taskSearch?.value);
+  const terms = query.split(/\s+/).filter(Boolean);
+  const cards = [
+    ...slot.querySelectorAll('article[data-task-title]')
+  ];
+
+  let matched = 0;
+
+  for (const card of cards) {
+    const title = normalizeSearch(card.dataset.taskTitle);
+    const visible = terms.every((term) => title.includes(term));
+
+    card.hidden = !visible;
+    if (visible) matched += 1;
+  }
+
+  for (const column of slot.querySelectorAll('details.group[data-status]')) {
+    const visible = [
+      ...column.querySelectorAll('article[data-task-title]')
+    ].filter((card) => !card.hidden).length;
+
+    column.querySelector('[data-task-count]').textContent =
+      String(visible);
+
+    column.open = query
+      ? visible > 0
+      : !folded.has(column.dataset.status);
+
+    column.querySelector('.group-toggle-label').textContent =
+      column.open ? '접기' : '펼치기';
+  }
+
+  if (taskSearchStatus) {
+    taskSearchStatus.textContent = query
+      ? `검색 결과 ${matched}개 / 전체 ${cards.length}개` +
+        (matched === 0 ? ' — 일치하는 작업이 없습니다.' : '')
+      : `전체 작업 ${cards.length}개`;
+  }
 }
 
 // '2026-11-16' → '11/16 ~ 11/22', 오늘이 그 주면 ' (이번 주)' 를 붙인다
@@ -363,15 +461,36 @@ function keepFocus(draw) {
 
 document.addEventListener('data', async (e) => {
   const { members, tasks } = e.detail;
+
   keepFocus(() => {
     if (memberList) drawMembers(members, tasks);
-    if ($('#tasks')) drawTasks($('#tasks'), members, tasks);
+
+    if ($('#tasks')) {
+      drawTasks($('#tasks'), members, tasks);
+      boardLoaded = true;
+      applyTaskSearch();
+    }
   });
+
   if ($('#progress')) {
     const mine = ++progressSeq;
     const isLatest = () => mine === progressSeq;
-    await drawProgress($('#progress'), members, tasks, isLatest).catch((error) => {
-      if (isLatest()) fill($('#progress'), el('p', { className: 'msg-error', role: 'alert' }, error.message));
+
+    await drawProgress(
+      $('#progress'),
+      members,
+      tasks,
+      isLatest
+    ).catch((error) => {
+      if (isLatest()) {
+        fill(
+          $('#progress'),
+          el('p', {
+            className: 'msg-error',
+            role: 'alert'
+          }, error.message)
+        );
+      }
     });
   }
 });

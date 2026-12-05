@@ -568,3 +568,55 @@ a.btn {
 @media (prefers-reduced-motion: reduce) {
   .screen-index a.card { transition: none; }
 }
+
+/* 등록 · 진행 — 돋보기 검색바 */
+.screen-board .task-search {
+  display: grid;
+  gap: 10px;
+}
+
+.screen-board .task-searchbar {
+  position: relative;
+  display: block;
+  cursor: text;
+}
+
+.screen-board .task-search-icon {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--sub);
+  pointer-events: none;
+}
+
+.screen-board .task-searchbar input {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  padding: 14px 20px 14px 54px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.screen-board .task-searchbar input::placeholder {
+  color: var(--sub);
+  opacity: 1;
+}
+
+.screen-board .task-searchbar input:focus {
+  border-color: var(--primary);
+}
+
+.screen-board .task-searchbar:focus-within .task-search-icon {
+  color: var(--primary);
+}
+
+.screen-board .task-search > .sub {
+  padding-inline: 20px;
+  font-size: 13px;
+}
