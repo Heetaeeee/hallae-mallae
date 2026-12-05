@@ -323,3 +323,30 @@ test('검색 결과와 관계없이 진행 현황에는 전체 작업을 전달�
   assert.equal(b.visible().length, 1);
   assert.equal(b.context.progressTaskCount, 4);
 });
+
+test('검색 단어가 모두 들어간 제목을 순서·공백에 관계없이 찾는다', async () => {
+  const b = browser();
+  await b.data([
+    ...tasks,
+    { ...tasks[0], id: 'qna', title: '발표 질의응답 준비' },
+    { ...tasks[0], id: 'partial', title: '발표 자료' }
+  ]);
+
+  for (const query of ['발표 준비', '준비 발표', '  발표 \t 준비  ']) {
+    b.search(query);
+
+    assert.deepEqual(
+      b.visible().map((card) => card.dataset.taskTitle),
+      ['발표 준비', '발표 질의응답 준비'],
+      query
+    );
+    assert.equal(b.status.textContent, '검색 결과 2개 / 전체 6개');
+  }
+
+  b.search('발표 없는단어');
+  assert.equal(b.visible().length, 0);
+
+  b.search(' \t\n ');
+  assert.equal(b.visible().length, 6);
+  assert.equal(b.status.textContent, '전체 작업 6개');
+});

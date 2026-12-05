@@ -320,6 +320,7 @@ function applyTaskSearch() {
   if (!slot || !boardLoaded) return;
 
   const query = normalizeSearch(taskSearch?.value);
+  const terms = query.split(/\s+/).filter(Boolean);
   const cards = [
     ...slot.querySelectorAll('article[data-task-title]')
   ];
@@ -327,8 +328,8 @@ function applyTaskSearch() {
   let matched = 0;
 
   for (const card of cards) {
-    const visible = !query ||
-      normalizeSearch(card.dataset.taskTitle).includes(query);
+    const title = normalizeSearch(card.dataset.taskTitle);
+    const visible = terms.every((term) => title.includes(term));
 
     card.hidden = !visible;
     if (visible) matched += 1;
