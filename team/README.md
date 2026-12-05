@@ -53,7 +53,7 @@ flowchart LR
 | 화면 | 팀원 등록·목록·삭제, 작업 보드, 진행률·D-day·완료 작업 비중·주차별 수행률 | `public/js/board.js` |
 | 계산 규칙 | 입력값 검사, 진행률, D-day, 완료 작업 비중, 주차별 수행률 | `src/lib/validate.js`·`progress.js` |
 | 서버 API | 팀원·작업 등록·수정·삭제, 진행률·주차별 수행률 조회 | `src/routes/members.js`·`tasks.js`·`progress.js`·`weekly.js` |
-| 테스트 | 65개 | `test/validate.test.js`·`progress.test.js`·`completed-at.test.js`·`tasks-api.test.js`·`members-api.test.js`·`room-board-api.test.js`·`board-save-order.test.js`·`task-subtasks-api.test.js` |
+| 테스트 | 71개 | `test/validate.test.js`·`progress.test.js`·`completed-at.test.js`·`tasks-api.test.js`·`members-api.test.js`·`room-board-api.test.js`·`board-save-order.test.js`·`task-subtasks-api.test.js`·`board-search.test.js` |
 | 시연 | 팀원·작업 등록 → 입력 오류 안내 → 완료 처리 → 팀원 삭제·담당 해제 → 진행 현황 변화 | |
 
 ### A 김권섭 — 작업 정의
@@ -740,7 +740,7 @@ document.addEventListener('data', async (event) => {
 |---|---:|
 | A 기능 | 58 |
 | B 분배 기능 | 26 |
-| C 기능 | 65 |
+| C 기능 | 71 |
 | 방 규칙·변환 | 12 |
 | 저장소 | 12 |
 | 방 API | 20 |
@@ -748,9 +748,9 @@ document.addEventListener('data', async (event) => {
 | B 방별 부담률·추천 API 통합 | 6 |
 | 체험 방 처음 상태 | 8 |
 | 공용 화면 방 정보·정원 동기화 | 12 |
-| 전체 | 226 |
+| 전체 | 232 |
 
-기존 테스트 216개에 보드 저장 순서 5개, 세부 작업 생성 API 3개, 세분화 등록 안내 1개, 공용 API 오류 코드 전달 1개를 추가해 전체 226개입니다.
+기존 테스트 226개에 작업 제목 검색 테스트 6개를 추가해 전체 232개입니다. 검색 테스트는 C 기능에 포함합니다.
 
 ### 공용 화면 방 정보·정원 동기화
 
@@ -799,5 +799,18 @@ document.addEventListener('data', async (event) => {
 - 등록 버튼을 `완료 해제 후 등록`으로 표시하고 비활성화
 - 아직 등록된 세부 작업이 없으면 다른 작업 선택 가능
 - 완료 해제가 조회 결과에 반영되면 다시 등록 가능
+
+### 작업 제목 검색
+
+`test/board-search.test.js`의 6개 테스트로 다음을 확인합니다.
+
+- 앞뒤 공백·영문 대소문자·한글 정규화 차이를 처리함
+- 일치하는 제목이 없으면 결과 0개와 안내 문장을 표시함
+- 검색 중 결과 칸을 펼치고 검색어를 지우면 기존 접기 설정을 복원함
+- 데이터 갱신 후에도 검색어를 유지하고 새 카드에 검색을 적용함
+- 세부 작업의 큰 작업 이름을 유지하며 검색으로 서버 요청이나 데이터 변경을 하지 않음
+- 검색 결과와 관계없이 진행 현황에는 전체 작업을 전달함
+
+검색 개수는 큰 작업을 포함한 보드 카드 수입니다.
 
 기능 추가와 병합에 따라 테스트 수가 달라지면 관련 문서도 갱신합니다.
