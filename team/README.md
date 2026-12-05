@@ -53,7 +53,7 @@ flowchart LR
 | 화면 | 팀원 등록·목록·삭제, 작업 보드, 진행률·D-day·완료 작업 비중·주차별 수행률 | `public/js/board.js` |
 | 계산 규칙 | 입력값 검사, 진행률, D-day, 완료 작업 비중, 주차별 수행률 | `src/lib/validate.js`·`progress.js` |
 | 서버 API | 팀원·작업 등록·수정·삭제, 진행률·주차별 수행률 조회 | `src/routes/members.js`·`tasks.js`·`progress.js`·`weekly.js` |
-| 테스트 | 64개 | `test/validate.test.js`·`progress.test.js`·`completed-at.test.js`·`tasks-api.test.js`·`members-api.test.js`·`room-board-api.test.js`·`board-save-order.test.js`·`task-subtasks-api.test.js` |
+| 테스트 | 65개 | `test/validate.test.js`·`progress.test.js`·`completed-at.test.js`·`tasks-api.test.js`·`members-api.test.js`·`room-board-api.test.js`·`board-save-order.test.js`·`task-subtasks-api.test.js` |
 | 시연 | 팀원·작업 등록 → 입력 오류 안내 → 완료 처리 → 팀원 삭제·담당 해제 → 진행 현황 변화 | |
 
 ### A 김권섭 — 작업 정의
@@ -416,7 +416,7 @@ const isParent = (task) => parentIds.has(task.id);
 | C | `PATCH /api/members/:id` | `{ name?, availableHours? }` | `Member` — 다른 팀원과 같은 이름이면 400 |
 | C | `DELETE /api/members/:id` | — | `{ deleted, unassigned: [taskId, …] }` — 맡은 작업은 담당 미정, 추정은 보존하되 현재 계산에서 제외, 공개 조건 충족 시 공개 기록. 방 정원 1 감소(최소 1) — 켜져 있으면 줄어든 정원으로, 꺼져 있으면 정원 없이 남은 전원 기준으로 공개 판단(#64). 없으면 404 |
 | C | `GET /api/tasks` | — | `Task[]` — `estimates`·`estimateHistory` 제외 |
-| C | `POST /api/tasks` | `{ title, dueDate?, parentId? }` | `Task` (201) — 완료된 작업을 `parentId`로 지정하면 400 |
+| C | `POST /api/tasks` | `{ title, dueDate?, parentId? }` | `Task` (201) — 완료된 작업을 `parentId`로 지정하면 400·`PARENT_TASK_DONE` |
 | C | `PATCH /api/tasks/:id` | `{ status?, assigneeId?, hours?, dueDate?, title? }` | `Task` — 추정 공개 전 숫자 `hours`는 400, `null`은 허용 |
 | C | `DELETE /api/tasks/:id` | — | `{ deleted: [id, …] }` — 모든 하위 작업 포함, 없으면 404 |
 | C | `GET /api/progress` | — | 진행 현황 요약 |
@@ -734,27 +734,27 @@ document.addEventListener('data', async (event) => {
 
 계산·입력 검사 순수 함수와 저장소·API·공용 미들웨어·화면의 요청 동기화를 Node 내장 테스트 러너로 검증합니다.
 
-저장소·API 테스트는 임시 폴더와 별도 서버를 사용하며 실제 데이터를 변경하지 않습니다. 화면 테스트는 실제 `api.js`·`board.js`와 모의 브라우저·네트워크를 사용합니다. 화면 배치와 실제 브라우저 동작은 별도로 확인합니다.
+저장소·API 테스트는 임시 폴더와 별도 서버를 사용하며 실제 데이터를 변경하지 않습니다. 화면 테스트는 실제 `api.js`·`board.js`·`sizing.js`와 모의 브라우저·네트워크를 사용합니다. 화면 배치와 실제 브라우저 동작은 별도로 확인합니다.
 
 | 구분 | 개수 |
 |---|---:|
-| A 기능 | 57 |
+| A 기능 | 58 |
 | B 분배 기능 | 26 |
-| C 기능 | 64 |
+| C 기능 | 65 |
 | 방 규칙·변환 | 12 |
 | 저장소 | 12 |
 | 방 API | 20 |
 | 공용 방 코드 검사 | 7 |
 | B 방별 부담률·추천 API 통합 | 6 |
 | 체험 방 처음 상태 | 8 |
-| 공용 화면 방 정보·정원 동기화 | 11 |
-| 전체 | 223 |
+| 공용 화면 방 정보·정원 동기화 | 12 |
+| 전체 | 226 |
 
-기존 테스트 216개에 보드 저장 순서 4개와 세부 작업 생성 API 3개를 추가해 전체 223개입니다. 이번에 추가한 7개는 C 기능에 포함합니다.
+기존 테스트 216개에 보드 저장 순서 5개, 세부 작업 생성 API 3개, 세분화 등록 안내 1개, 공용 API 오류 코드 전달 1개를 추가해 전체 226개입니다.
 
 ### 공용 화면 방 정보·정원 동기화
 
-`test/room-context-sync.test.js`의 11개 테스트로 다음을 확인합니다.
+`test/room-context-sync.test.js`의 12개 테스트로 다음을 확인합니다.
 
 - 다른 탭에서 방이 바뀌면 새 요청을 보내지 않고 화면을 다시 불러옴
 - 이전 방의 오류 응답이 새 방 참여 정보를 지우지 않음
@@ -767,6 +767,7 @@ document.addEventListener('data', async (event) => {
 - 나가기 뒤 늦은 응답이 와도 새로고침하지 않음
 - 방 오류로 이동한 뒤 다른 응답이 늦게 와도 새로고침하지 않음
 - 입장 화면은 다른 탭의 방 변경·나가기에도 작성 중인 입력과 API 사용을 유지함
+- API 오류 코드를 호출한 화면에 전달하고, 일반 작업 오류로 방 참여 정보를 지우지 않음
 
 2026-12-01 로컬 브라우저의 일반 탭 두 개에서 방 전환 시 새 참여 정보를 반영하고, 나가기 시 다른 탭도 입장 화면으로 이동하는 것을 확인했습니다.
 
@@ -774,11 +775,12 @@ document.addEventListener('data', async (event) => {
 
 ### 보드 저장 순서
 
-`test/board-save-order.test.js`의 4개 테스트로 다음을 확인합니다.
+`test/board-save-order.test.js`의 5개 테스트로 다음을 확인합니다.
 
 - 상태를 연속 변경하면 앞 저장이 끝난 뒤 마지막 상태를 저장함
 - 담당자를 연속 변경하면 마지막에 고른 담당자를 저장함
-- 앞 저장이 실패해도 뒤에 선택한 상태는 이어서 저장함
+- 앞 저장이 실패해도 뒤에 선택한 상태는 이어서 저장하며, 그동안 최신 선택값을 유지하고 이전 오류를 표시하지 않음
+- 마지막 저장이 실패하면 선택값을 되돌리고 오류를 표시함
 - 다른 작업의 저장은 앞 작업의 응답을 기다리지 않음
 
 ### 세부 작업 생성
@@ -788,5 +790,14 @@ document.addEventListener('data', async (event) => {
 - 완료된 작업 아래 세부 작업 생성을 거절하고 데이터·진행률을 보존함
 - 미완료 작업에는 세부 작업을 생성할 수 있음
 - 제안 뒤 완료된 작업은 등록을 막고, 완료를 해제하면 다시 등록할 수 있음
+
+### 세분화 등록 안내
+
+`test/sizing-register.test.js`의 1개 테스트로 다음 흐름을 확인합니다.
+
+- 부모 작업 완료 오류에는 전용 안내를 표시
+- 등록 버튼을 `완료 해제 후 등록`으로 표시하고 비활성화
+- 아직 등록된 세부 작업이 없으면 다른 작업 선택 가능
+- 완료 해제가 조회 결과에 반영되면 다시 등록 가능
 
 기능 추가와 병합에 따라 테스트 수가 달라지면 관련 문서도 갱신합니다.
