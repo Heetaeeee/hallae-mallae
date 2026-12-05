@@ -31,21 +31,35 @@ function field(label, input, className = 'field') {
 
 // 버튼을 잠근 채 요청 → 성공하면 refresh, 실패하면 서버 문장을 errorBox 에 띄운다
 // undo: 실패했을 때 바꾸던 값을 원래대로 돌리는 함수 (선택칸 · 입력칸)
+const latestActions = new WeakMap();
+
+// 버튼을 잠근 채 요청 → 성공하면 refresh, 실패하면 서버 문장을 표시한다.
+// 같은 입력에 뒤 요청이 있으면 이전 실패로 최신 선택을 되돌리지 않는다.
 async function act(button, errorBox, fn, undo) {
-  // 버튼만 잠근다 — 두 번 눌려 두 번 저장되지 않게. 선택칸 · 입력칸을 잠그면 포커스가 body 로 빠져 Tab 이동이 사라진다
+  const action = {};
+  latestActions.set(button, action);
+
+  // 선택칸·입력칸은 잠그지 않아 키보드 포커스를 유지한다.
   const lock = button.tagName === 'BUTTON';
   if (lock) button.disabled = true;
+
   errorBox.textContent = '';
   let saved = false;
+
   try {
     await fn();
     saved = true;
-    await refresh(); // 키보드 위치 · 입력 중인 값은 다시 그릴 때 'data' 에서 지킨다
+    await refresh();
   } catch (error) {
+    if (latestActions.get(button) !== action) return;
+
     if (!saved) undo?.();
     errorBox.textContent = error.message;
   } finally {
-    if (lock) button.disabled = false;
+    if (latestActions.get(button) === action) {
+      latestActions.delete(button);
+      if (lock) button.disabled = false;
+    }
   }
 }
 

@@ -89,15 +89,23 @@ function browser() {
       context
     );
     const controls = [];
+    const errors = [];
+
     const walk = (item) => {
       if (!item || typeof item !== 'object') return;
       if (item.tagName === 'SELECT') controls.push(item);
+      if (item.role === 'alert') errors.push(item);
       for (const child of item.children ?? []) walk(child);
     };
+
     walk(node);
 
-    return { status: controls[0], assignee: controls[1] };
-  }
+    return {
+      status: controls[0],
+      assignee: controls[1],
+      error: errors[0]
+    };
+}
 
   function change(control, value) {
     control.value = value;
@@ -151,7 +159,7 @@ test('담당자를 연속 변경하면 마지막에 고른 담당자가 저장�
 
 test('앞 저장이 실패해도 뒤에 선택한 상태는 이어서 저장한다', async () => {
   const b = browser();
-  const { status } = b.card('t1');
+  const { status, error } = b.card('t1');
   const first = b.change(status, 'DOING');
   const last = b.change(status, 'DONE');
 
@@ -161,9 +169,13 @@ test('앞 저장이 실패해도 뒤에 선택한 상태는 이어서 저장한�
   await tick();
 
   assert.equal(b.requests.length, 2);
+  assert.equal(status.value, 'DONE');
+  assert.equal(error.textContent, '');
   assert.equal(b.requests[1].body.status, 'DONE');
+
   b.requests[1].succeed();
   await last;
+
   assert.equal(b.saved.get('/api/tasks/t1').status, 'DONE');
 });
 
@@ -182,4 +194,17 @@ test('다른 작업의 저장은 앞 작업의 응답을 기다리지 않는다'
   b.requests[0].succeed();
   await first;
   assert.equal(b.saved.get('/api/tasks/t1').status, 'DOING');
+});
+
+test('마지막 저장이 실패하면 선택값을 되돌리고 오류를 표시한다', async () => {
+  const b = browser();
+  const { assignee, error } = b.card('t1');
+  const request = b.change(assignee, 'm1');
+
+  await tick();
+  b.requests[0].fail();
+  await request;
+
+  assert.equal(assignee.value, '');
+  assert.equal(error.textContent, '저장 실패');
 });

@@ -392,6 +392,7 @@ if (breakdown) {
   let parentId = null;
   // 지금 보이는 제안 목록을 받은 작업. 등록은 선택칸 값이 아니라 이 작업 아래에 한다 — A 의 제안이 B 아래로 가지 않게
   let suggestedFor = null;
+    let parentDone = false;
   // 나누는 중 · 등록하는 중(요청 사이 await)에는 선택 · 입력 · 나누기 · 등록을 모두 막는다 — 둘이 겹쳐 실행되지 않게
   let busy = false;
 
@@ -430,7 +431,14 @@ if (breakdown) {
   });
   document.addEventListener('data', (e) => {
     ({ tasks, members } = e.detail);
+
+    const parent = tasks.find(
+      (t) => t.id === (parentId ?? suggestedFor)
+    );
+    if (parent) parentDone = parent.status === 'DONE';
+
     renderTargets();
+    updateCount();
   });
 
   const textOf = (r) => r.querySelector('input[type="text"]').value.trim();
@@ -439,8 +447,12 @@ if (breakdown) {
     .filter((r) => !r.dataset.done && r.querySelector('input[type="checkbox"]').checked && textOf(r));
   const updateCount = () => {
     const n = pendingRows().length;
-    registerButton.textContent = parentId ? `남은 ${n}개 등록` : `고른 ${n}개 등록`;
-    registerButton.disabled = busy || n === 0;
+
+    registerButton.textContent = parentDone
+      ? '완료 해제 후 등록'
+      : parentId ? `남은 ${n}개 등록` : `고른 ${n}개 등록`;
+
+    registerButton.disabled = busy || parentDone || n === 0;
   };
   const setBusy = (on) => {
     busy = on;
@@ -467,6 +479,7 @@ if (breakdown) {
   function show(source, subtasks, forId = null) {
     parentId = null;
     suggestedFor = source ? forId : null;
+    parentDone = false;
     target.disabled = false;
     breakdown.classList.toggle('panel--ai', source === 'ai');
     badgeBox.replaceChildren(source === 'ai' ? el('span', { className: 'badge badge--ai' }, 'AI 제안')
@@ -501,8 +514,7 @@ if (breakdown) {
 
   // 고른 작업 아래에 세부 작업을 하나씩 등록한다 — 새 상위 작업은 만들지 않는다
   registerButton.addEventListener('click', async () => {
-    if (busy || !(parentId || suggestedFor)) return;
-    parentId ??= suggestedFor;
+    if (busy || parentDone || !(parentId || suggestedFor)) return;    parentId ??= suggestedFor;
     const rows = pendingRows();
     setBusy(true);
     registerError.textContent = '';
@@ -517,7 +529,18 @@ if (breakdown) {
       }
       show(null, []);
     } catch (error) {
-      registerError.textContent = `${messageOf(error)} 세부 작업 ${done}개까지 등록했습니다. 다시 누르면 남은 것만 같은 작업 아래에 등록합니다.`;
+      if (error.code === 'PARENT_TASK_DONE') {
+        parentDone = true;
+
+        // 아직 등록된 것이 없으면 다른 작업을 고를 수도 있게 한다.
+        if (done === 0) parentId = null;
+
+        registerError.textContent = messageOf(error);
+      } else {
+        registerError.textContent =
+          `${messageOf(error)} 세부 작업 ${done}개까지 등록했습니다. ` +
+          '다시 누르면 남은 것만 같은 작업 아래에 등록합니다.';
+      }
     }
     // 일부만 등록됐어도 아래 크기 추정 목록과 위 작업 목록에 바로 반영
     await refresh().catch(() => {});

@@ -59,6 +59,7 @@ test('완료된 작업 아래 세부 작업 생성은 거절하고 데이터·�
   });
 
   assert.equal(result.status, 400);
+  assert.equal(result.body.code, 'PARENT_TASK_DONE');
   assert.equal(
     result.body.error,
     '완료된 작업은 나눌 수 없습니다. 완료를 해제한 뒤 다시 시도해 주세요.'

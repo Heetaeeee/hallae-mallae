@@ -406,3 +406,25 @@ test('입장 화면은 다른 탭의 방 변경·나가기에도 입력과 API �
     '작성 중'
   );
 });
+
+test('API 오류 코드는 호출한 화면에 전달하고 방 정보는 유지한다', async () => {
+  const b = browser();
+
+  b.context.fetch = async () => response({
+    code: 'PARENT_TASK_DONE',
+    error: '완료를 해제한 뒤 다시 시도해 주세요.'
+  }, false);
+
+  await assert.rejects(
+    b.run(
+      "api('/api/tasks', { method: 'POST', body: { title: '새 작업' } })"
+    ),
+    (error) => {
+      assert.equal(error.code, 'PARENT_TASK_DONE');
+      return true;
+    }
+  );
+
+  assert.deepEqual(b.saved(), firstRoom);
+  assert.equal(b.context.location.href, '');
+});

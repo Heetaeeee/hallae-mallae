@@ -117,8 +117,9 @@ export async function api(path, options) {
       leaveRoom('enter.html');
     }
 
-    throw new Error(data.error ?? '요청을 처리하지 못했습니다.');
-  }
+    const error = new Error(data.error ?? '요청을 처리하지 못했습니다.');
+    if (typeof data.code === 'string') error.code = data.code;
+    throw error;  }
 
   return data;
 }

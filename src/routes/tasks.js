@@ -23,6 +23,7 @@ export function createTasksRouter(loadDb = loadRoom, saveDb = saveRoom) {
     const parent = db.tasks.find((t) => t.id === v.value.parentId);
     if (parent?.status === 'DONE') {
       return res.status(400).json({
+        code: 'PARENT_TASK_DONE',
         error: '완료된 작업은 나눌 수 없습니다. 완료를 해제한 뒤 다시 시도해 주세요.'
       });
     }
