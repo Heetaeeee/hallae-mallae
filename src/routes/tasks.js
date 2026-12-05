@@ -18,6 +18,15 @@ export function createTasksRouter(loadDb = loadRoom, saveDb = saveRoom) {
     const db = loadDb(req.roomCode);
     const v = validateNewTask(req.body, { taskIds: db.tasks.map((t) => t.id) });
     if (!v.ok) return res.status(400).json({ error: v.error });
+
+    // 제안을 받는 동안 다른 참여자가 완료했을 수도 있으므로 저장 직전에 검사한다.
+    const parent = db.tasks.find((t) => t.id === v.value.parentId);
+    if (parent?.status === 'DONE') {
+      return res.status(400).json({
+        error: '완료된 작업은 나눌 수 없습니다. 완료를 해제한 뒤 다시 시도해 주세요.'
+      });
+    }
+
     const task = {
       id: newId(), parentId: null, status: 'TODO', assigneeId: null, dueDate: null, hours: null,
       ...v.value, estimates: {}, createdAt: new Date().toISOString(), completedAt: null,
