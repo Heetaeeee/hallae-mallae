@@ -1,6 +1,12 @@
 // C 우희태 — #task-form · #tasks · #members · #progress (board.html, 홈의 #progress)
 // 페이지마다 있는 자리만 그린다. 서버에서 온 글자는 전부 textContent 로만 넣는다.
 import { api, refresh, roomsEnabled, savedRoom } from './api.js';
+import { createPatchQueue } from './save-queue.js';
+
+// 같은 작업·팀원에 대한 변경은 사용자가 요청한 순서대로 저장한다.
+const patchInOrder = createPatchQueue((path, body) =>
+  api(path, { method: 'PATCH', body })
+);
 
 // 폼은 noValidate — 브라우저 기본 경고 대신 서버의 안내 문장을 폼 아래에 띄운다
 const $ = (s) => document.querySelector(s);
@@ -126,8 +132,14 @@ function drawMembers(members, tasks) {
     const hours = el('input', { type: 'number', min: 0, step: 0.5, defaultValue: m.availableHours, dataset: { focus: `hours-${m.id}` }, ariaLabel: `${m.name} 이번 주 가능한 시간(시간)` });
     const error = el('p', { className: 'msg-error', role: 'alert' });
     hours.addEventListener('change', () =>
-      act(hours, error, () => api(`/api/members/${m.id}`, { method: 'PATCH', body: { availableHours: hours.valueAsNumber } }),
-        () => { hours.value = m.availableHours; }));
+      act(
+        hours,
+        error,
+        () => patchInOrder(`/api/members/${m.id}`, {
+          availableHours: hours.valueAsNumber
+        }),
+        () => { hours.value = m.availableHours; }
+      ));
     const remove = el('button', { className: 'btn btn--quiet btn--s', type: 'button', dataset: { focus: `remove-${m.id}` }, ariaLabel: `${m.name} 삭제` }, '삭제');
     remove.addEventListener('click', () => {
       const mine = tasks.filter((t) => t.assigneeId === m.id).length;
@@ -152,7 +164,12 @@ function taskCard(task, members, tasks) {
   const error = el('p', { className: 'msg-error', role: 'alert' });
   // 저장에 실패하면 선택칸을 서버에 있는 값으로 되돌린다
   const patch = (control, body, was) =>
-    act(control, error, () => api(`/api/tasks/${task.id}`, { method: 'PATCH', body }), () => { control.value = was; });
+    act(
+      control,
+      error,
+      () => patchInOrder(`/api/tasks/${task.id}`, body),
+      () => { control.value = was; }
+    );
 
   const status = el('select', { className: 'status', dataset: { focus: `status-${task.id}` }, ariaLabel: `${task.title} 상태` },
     ...Object.entries(STATUS).map(([value, label]) => el('option', { value, selected: task.status === value }, label)));
