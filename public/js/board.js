@@ -1,6 +1,12 @@
 // C 우희태 — #task-form · #tasks · #members · #progress (board.html, 홈의 #progress)
 // 페이지마다 있는 자리만 그린다. 서버에서 온 글자는 전부 textContent 로만 넣는다.
 import { api, refresh, roomsEnabled, savedRoom } from './api.js';
+import { createPatchQueue } from './save-queue.js';
+
+// 같은 작업·팀원에 대한 변경은 사용자가 요청한 순서대로 저장한다.
+const patchInOrder = createPatchQueue((path, body) =>
+  api(path, { method: 'PATCH', body })
+);
 
 // 폼은 noValidate — 브라우저 기본 경고 대신 서버의 안내 문장을 폼 아래에 띄운다
 const $ = (s) => document.querySelector(s);
@@ -25,21 +31,35 @@ function field(label, input, className = 'field') {
 
 // 버튼을 잠근 채 요청 → 성공하면 refresh, 실패하면 서버 문장을 errorBox 에 띄운다
 // undo: 실패했을 때 바꾸던 값을 원래대로 돌리는 함수 (선택칸 · 입력칸)
+const latestActions = new WeakMap();
+
+// 버튼을 잠근 채 요청 → 성공하면 refresh, 실패하면 서버 문장을 표시한다.
+// 같은 입력에 뒤 요청이 있으면 이전 실패로 최신 선택을 되돌리지 않는다.
 async function act(button, errorBox, fn, undo) {
-  // 버튼만 잠근다 — 두 번 눌려 두 번 저장되지 않게. 선택칸 · 입력칸을 잠그면 포커스가 body 로 빠져 Tab 이동이 사라진다
+  const action = {};
+  latestActions.set(button, action);
+
+  // 선택칸·입력칸은 잠그지 않아 키보드 포커스를 유지한다.
   const lock = button.tagName === 'BUTTON';
   if (lock) button.disabled = true;
+
   errorBox.textContent = '';
   let saved = false;
+
   try {
     await fn();
     saved = true;
-    await refresh(); // 키보드 위치 · 입력 중인 값은 다시 그릴 때 'data' 에서 지킨다
+    await refresh();
   } catch (error) {
+    if (latestActions.get(button) !== action) return;
+
     if (!saved) undo?.();
     errorBox.textContent = error.message;
   } finally {
-    if (lock) button.disabled = false;
+    if (latestActions.get(button) === action) {
+      latestActions.delete(button);
+      if (lock) button.disabled = false;
+    }
   }
 }
 
@@ -126,8 +146,14 @@ function drawMembers(members, tasks) {
     const hours = el('input', { type: 'number', min: 0, step: 0.5, defaultValue: m.availableHours, dataset: { focus: `hours-${m.id}` }, ariaLabel: `${m.name} 이번 주 가능한 시간(시간)` });
     const error = el('p', { className: 'msg-error', role: 'alert' });
     hours.addEventListener('change', () =>
-      act(hours, error, () => api(`/api/members/${m.id}`, { method: 'PATCH', body: { availableHours: hours.valueAsNumber } }),
-        () => { hours.value = m.availableHours; }));
+      act(
+        hours,
+        error,
+        () => patchInOrder(`/api/members/${m.id}`, {
+          availableHours: hours.valueAsNumber
+        }),
+        () => { hours.value = m.availableHours; }
+      ));
     const remove = el('button', { className: 'btn btn--quiet btn--s', type: 'button', dataset: { focus: `remove-${m.id}` }, ariaLabel: `${m.name} 삭제` }, '삭제');
     remove.addEventListener('click', () => {
       const mine = tasks.filter((t) => t.assigneeId === m.id).length;
@@ -152,7 +178,12 @@ function taskCard(task, members, tasks) {
   const error = el('p', { className: 'msg-error', role: 'alert' });
   // 저장에 실패하면 선택칸을 서버에 있는 값으로 되돌린다
   const patch = (control, body, was) =>
-    act(control, error, () => api(`/api/tasks/${task.id}`, { method: 'PATCH', body }), () => { control.value = was; });
+    act(
+      control,
+      error,
+      () => patchInOrder(`/api/tasks/${task.id}`, body),
+      () => { control.value = was; }
+    );
 
   const status = el('select', { className: 'status', dataset: { focus: `status-${task.id}` }, ariaLabel: `${task.title} 상태` },
     ...Object.entries(STATUS).map(([value, label]) => el('option', { value, selected: task.status === value }, label)));

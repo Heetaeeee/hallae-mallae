@@ -37,7 +37,9 @@ A-0 ~ A-6 은 모두 `main` 에 들어갔습니다. 단계별 상세 명세와 �
 | A-5 | LLM 호출 `askLlm` — 실패하면 `null`(throw 없음), 키는 헤더로만, 15초 제한(11/20 Google 응답이 9.8 ~ 15초라 8초에서 늘림), 작업 제목만 보냄. `/api/breakdown` 은 500 대신 `fallback`, 저장하지 않음 | `src/lib/llm.js` · `src/routes/breakdown.js` | #44 |
 | A-6 | 세분화 화면 — 나눌 작업을 목록에서 골라(R4) AI 제안이면 노랑 패널 + 체크박스, 실패하면 직접 입력, 고른 작업 아래에 등록(새 상위 작업 없음), 등록 중 잠금 | `public/js/sizing.js` | #44 |
 
-**테스트 57개** — breakdown 13 · estimate 26 · llm 6 · estimates-api 5 · demo-room 7 (12/1 기준, 전체 205개).
+**테스트 58개** — breakdown 13 · estimate 26 · llm 6 · estimates-api 5 · demo-room 7 · sizing-register 1 (12/5 기준, 전체 226개).
+
+세분화 등록에서 `PARENT_TASK_DONE` 오류를 받으면 일반 재시도 안내 대신 완료 해제 안내를 표시합니다. 등록 버튼은 `완료 해제 후 등록`으로 표시하고, 완료 해제가 조회 결과에 반영되면 다시 등록할 수 있습니다. 아직 등록된 세부 작업이 없으면 다른 작업으로 변경할 수도 있습니다.
 
 ---
 
