@@ -37,35 +37,79 @@ function field(label, input, className = 'field') {
   return el('label', { className }, label, input);
 }
 
-// 버튼을 잠근 채 요청 → 성공하면 refresh, 실패하면 서버 문장을 errorBox 에 띄운다
-// undo: 실패했을 때 바꾸던 값을 원래대로 돌리는 함수 (선택칸 · 입력칸)
-const latestActions = new WeakMap();
+// 화면이 다시 그려져도 data-focus가 같으면 같은 입력칸으로 취급한다.
+const latestActions = new Map();
+const saveControls = new Map();
 
-// 버튼을 잠근 채 요청 → 성공하면 refresh, 실패하면 서버 문장을 표시한다.
-// 같은 입력에 뒤 요청이 있으면 이전 실패로 최신 선택을 되돌리지 않는다.
+function bindSaveControl(control, errorBox, field, value) {
+  const key = control.dataset.focus;
+  const state = saveControls.get(key) ?? { error: '' };
+
+  Object.assign(state, {
+    control, errorBox, field, value: String(value ?? '')
+  });
+  saveControls.set(key, state);
+
+  if (state.error) errorBox.textContent = state.error;
+}
+
+function showSaveError(key, fallback, message) {
+  const state = saveControls.get(key);
+  const box = state?.errorBox ?? fallback;
+
+  // 상태와 담당자는 오류 영역을 함께 쓰므로 마지막 안내 하나만 남긴다.
+  for (const item of saveControls.values()) {
+    if (item.errorBox === box) item.error = '';
+  }
+  if (state) state.error = message;
+
+  if (box.isConnected === false) {
+    const appError = $('#app-error');
+    if (message && appError) appError.textContent = message;
+    return;
+  }
+
+  box.textContent = message;
+}
+
+// 실패하면 현재 화면의 입력칸과 오류 영역을 갱신한다.
+// 같은 입력에 더 최근 요청이 있으면 이전 실패는 반영하지 않는다.
 async function act(button, errorBox, fn, undo) {
+  const key = button.dataset?.focus ?? button;
   const action = {};
-  latestActions.set(button, action);
+  latestActions.set(key, action);
 
   // 선택칸·입력칸은 잠그지 않아 키보드 포커스를 유지한다.
   const lock = button.tagName === 'BUTTON';
   if (lock) button.disabled = true;
 
-  errorBox.textContent = '';
+  showSaveError(key, errorBox, '');
   let saved = false;
 
   try {
-    await fn();
+    const result = await fn();
     saved = true;
+
+    // refresh가 실패해도 서버가 마지막으로 저장한 값은 기억한다.
+    const state = saveControls.get(key);
+    if (state && result && Object.hasOwn(result, state.field)) {
+      state.value = String(result[state.field] ?? '');
+    }
+
     await refresh();
   } catch (error) {
-    if (latestActions.get(button) !== action) return;
+    if (latestActions.get(key) !== action) return;
 
-    if (!saved) undo?.();
-    errorBox.textContent = error.message;
+    const state = saveControls.get(key);
+    if (!saved) {
+      if (state) state.control.value = state.value;
+      else undo?.();
+    }
+
+    showSaveError(key, errorBox, error.message);
   } finally {
-    if (latestActions.get(button) === action) {
-      latestActions.delete(button);
+    if (latestActions.get(key) === action) {
+      latestActions.delete(key);
       if (lock) button.disabled = false;
     }
   }
@@ -153,6 +197,8 @@ function drawMembers(members, tasks) {
   memberList.replaceChildren(...members.map((m) => {
     const hours = el('input', { type: 'number', min: 0, step: 0.5, defaultValue: m.availableHours, dataset: { focus: `hours-${m.id}` }, ariaLabel: `${m.name} 이번 주 가능한 시간(시간)` });
     const error = el('p', { className: 'msg-error', role: 'alert' });
+
+    bindSaveControl(hours, error, 'availableHours', m.availableHours);
     hours.addEventListener('change', () =>
       act(
         hours,
@@ -195,11 +241,17 @@ function taskCard(task, members, tasks) {
 
   const status = el('select', { className: 'status', dataset: { focus: `status-${task.id}` }, ariaLabel: `${task.title} 상태` },
     ...Object.entries(STATUS).map(([value, label]) => el('option', { value, selected: task.status === value }, label)));
+
+  bindSaveControl(status, error, 'status', task.status);
+
   status.addEventListener('change', () => patch(status, { status: status.value }, task.status));
 
   const assignee = el('select', { dataset: { focus: `assignee-${task.id}` } },
     el('option', { value: '' }, '미정'),
     ...members.map((m) => el('option', { value: m.id, selected: task.assigneeId === m.id }, m.name)));
+
+  bindSaveControl(assignee, error, 'assigneeId', task.assigneeId);
+
   assignee.addEventListener('change', () => patch(assignee, { assigneeId: assignee.value || null }, task.assigneeId ?? ''));
 
   const d = daysLeft(task.dueDate);
@@ -471,6 +523,11 @@ document.addEventListener('data', async (e) => {
       applyTaskSearch();
     }
   });
+
+  // 삭제된 작업·팀원의 입력칸은 더 이상 보관하지 않는다.
+  for (const [key, state] of saveControls) {
+    if (state.control.isConnected === false) saveControls.delete(key);
+  }
 
   if ($('#progress')) {
     const mine = ++progressSeq;

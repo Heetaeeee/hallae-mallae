@@ -53,7 +53,7 @@ flowchart LR
 | 화면 | 팀원 등록·목록·삭제, 작업 보드, 진행률·D-day·완료 작업 비중·주차별 수행률 | `public/js/board.js` |
 | 계산 규칙 | 입력값 검사, 진행률, D-day, 완료 작업 비중, 주차별 수행률 | `src/lib/validate.js`·`progress.js` |
 | 서버 API | 팀원·작업 등록·수정·삭제, 진행률·주차별 수행률 조회 | `src/routes/members.js`·`tasks.js`·`progress.js`·`weekly.js` |
-| 테스트 | 72개 | `test/validate.test.js`·`progress.test.js`·`completed-at.test.js`·`tasks-api.test.js`·`members-api.test.js`·`room-board-api.test.js`·`board-save-order.test.js`·`task-subtasks-api.test.js`·`board-search.test.js` |
+| 테스트 | 77개 | `test/validate.test.js`·`progress.test.js`·`completed-at.test.js`·`tasks-api.test.js`·`members-api.test.js`·`room-board-api.test.js`·`board-save-order.test.js`·`task-subtasks-api.test.js`·`board-search.test.js`·`board-save-refresh.test.js` |
 | 시연 | 팀원·작업 등록 → 입력 오류 안내 → 완료 처리 → 팀원 삭제·담당 해제 → 진행 현황 변화 | |
 
 ### A 김권섭 — 작업 정의
@@ -740,7 +740,7 @@ document.addEventListener('data', async (event) => {
 |---|---:|
 | A 기능 | 58 |
 | B 분배 기능 | 26 |
-| C 기능 | 72 |
+| C 기능 | 77 |
 | 방 규칙·변환 | 12 |
 | 저장소 | 12 |
 | 방 API | 20 |
@@ -748,9 +748,9 @@ document.addEventListener('data', async (event) => {
 | B 방별 부담률·추천 API 통합 | 6 |
 | 체험 방 처음 상태 | 8 |
 | 공용 화면 방 정보·정원 동기화 | 12 |
-| 전체 | 233 |
+| 전체 | 238 |
 
-기존 테스트 226개에 작업 제목 검색 테스트 7개를 추가해 전체 233개입니다. 검색 테스트는 C 기능에 포함합니다.
+기존 테스트 233개에 화면 갱신 뒤 저장 실패 회귀 테스트 5개를 추가해 전체 238개입니다. 새 테스트는 C 기능에 포함합니다.
 
 ### 공용 화면 방 정보·정원 동기화
 
@@ -782,6 +782,18 @@ document.addEventListener('data', async (event) => {
 - 앞 저장이 실패해도 뒤에 선택한 상태는 이어서 저장하며, 그동안 최신 선택값을 유지하고 이전 오류를 표시하지 않음
 - 마지막 저장이 실패하면 선택값을 되돌리고 오류를 표시함
 - 다른 작업의 저장은 앞 작업의 응답을 기다리지 않음
+
+### 화면 갱신 뒤 저장 실패
+
+`test/board-save-refresh.test.js`의 5개 테스트로 다음을 확인합니다.
+
+- 상태를 연속 변경하고 화면이 다시 그려진 뒤 마지막 저장이 실패해도 현재 화면에 안내하고 직전 성공값을 복원함
+- 담당자를 연속 변경한 경우에도 현재 화면에 안내하고 직전 성공값을 복원함
+- 가능한 시간을 연속 변경한 경우에도 현재 입력칸의 값을 직전 성공값으로 복원함
+- 다시 그린 입력칸에서 새 요청을 보내면 이전 실패가 최신 선택을 되돌리지 않음
+- 저장 성공 후 화면 갱신이 실패했더라도 이후 저장 실패 시 직전 성공값을 복원함
+
+실패 안내는 추가 데이터 갱신 후에도 유지하고, 다음 저장 시도에서 초기화합니다.
 
 ### 세부 작업 생성
 
