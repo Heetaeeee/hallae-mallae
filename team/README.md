@@ -407,6 +407,7 @@ const isParent = (task) => parentIds.has(task.id);
 
 | 담당 | 메서드·경로 | 요청 본문 | 응답 |
 |---|---|---|---|
+| 공용 | `GET /api/config` | — | `{ roomsEnabled: boolean }` |
 | 공용(B) | `GET /api/health` | — | 정상은 200·`{ status: 'ok' }`, 저장소 검사 실패는 503·`{ status: 'unavailable' }` |
 | B | `POST /api/rooms` | `{ name, size }` | `{ code, name, size }`·201 — 정원은 1~20, 일반 방이 200개면 503 |
 | B | `GET /api/rooms/:code` | — | `{ code, name, size, memberCount, demo }` — `demo` 는 체험 방이면 `true`. 코드로 다시 들어와도 체험 방 안내 · 예시 팀원 골라 추정이 유지됨 (#89) |
