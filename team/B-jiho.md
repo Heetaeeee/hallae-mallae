@@ -67,6 +67,29 @@ B-0부터 B-5까지의 기본 기능은 main에 반영됐습니다.
 
 실제 Docker 실행용 `.env`에는 빈 `DATA_DIR=`를 넣지 않습니다. 이미지의 `/data` 설정을 사용합니다.
 
+### 건강 검사 API 보완 — 2026-12-14
+
+작업 브랜치 `jiho/health-check`에서 구현하고 로컬 테스트로 검증했습니다.
+
+- 방 코드 없이 호출하는 `GET /api/health` 추가
+- 저장 파일 읽기·JSON 해석·기존 및 방별 저장 구조 검사
+- 정상일 때 HTTP 200과 `{ "status": "ok" }` 반환
+- 파일 누락·읽기 실패·잘못된 JSON 또는 저장 구조는 HTTP 503과 `{ "status": "unavailable" }` 반환
+- 검사 중 파일 생성·데이터 이전·정원 보정·백업 생성 없이 원본 유지
+- 응답에 `Cache-Control: no-store` 적용
+- 응답에 저장 경로·오류 스택·팀 데이터 미포함
+- Docker HEALTHCHECK에서 `/api/health` 호출 및 `PORT` 환경 변수 반영
+
+`test/health-api.test.js`의 통합 테스트 6개로 공개 접근, 저장 형식 검사,
+손상·누락 시 실패 처리, 복구 후 정상 응답과 원본 보존을 확인했습니다.
+
+PR #96이 병합된 main `cb9a733`을 반영하고 건강 검사 API 테스트 6개를 추가해
+전체 244개가 통과했습니다.
+
+운영 반영은 main 병합 후 새 이미지로 재배포할 때 진행합니다.
+API 계약과 배포 후 확인 방법은 [배포 기록의 건강 검사 API](DEPLOY.md#건강-검사-api)를 참고합니다.
+
+
 ## 입장 코드 서버 뼈대 — main 반영 완료
 
 관련 PR: [PR #56](https://github.com/Heetaeeee/hallae-mallae/pull/56)

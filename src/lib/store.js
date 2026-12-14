@@ -116,6 +116,22 @@ export function createStore(filePath, {
     }
   }
 
+  // 건강 검사에서는 파일 생성·이전·보정을 하지 않고 읽기와 검증만 한다.
+  function checkReadable() {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+
+    const isRoomStore = isObject(parsed) &&
+      ['schemaVersion', 'rooms', 'defaultRoom'].some(
+        (key) => Object.hasOwn(parsed, key)
+      );
+
+    if (isRoomStore) {
+      validateStore(parsed);
+    } else {
+      validateData(parsed);
+    }
+  }
+
   function readState() {
     let text = null;
 
@@ -377,6 +393,7 @@ export function createStore(filePath, {
   }
 
   return {
+    checkReadable,
     load,
     save,
     loadRoom,
@@ -389,6 +406,7 @@ export function createStore(filePath, {
 
 const defaultStore = createStore(dbPath);
 
+export const checkReadable = defaultStore.checkReadable;
 export const load = defaultStore.load;
 export const save = defaultStore.save;
 export const loadRoom = defaultStore.loadRoom;

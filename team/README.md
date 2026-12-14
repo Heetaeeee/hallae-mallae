@@ -366,7 +366,8 @@ const isParent = (task) => parentIds.has(task.id);
 
 ## API 형식
 
-오류 응답은 다음 형식입니다.
+일반 기능 API의 오류 응답은 다음 형식입니다.
+건강 검사 API는 아래의 별도 상태 응답을 사용합니다.
 
 ```json
 {
@@ -400,12 +401,14 @@ const isParent = (task) => parentIds.has(task.id);
 | 404 | 존재하지 않는 데이터·경로 또는 비활성화된 방 API |
 | 413 | 요청 본문 10KB 초과 |
 | 500 | 서버 내부 오류 |
+| 503 | 저장소 건강 검사 실패 또는 방 생성 상한 초과 |
 
 상세 오류는 서버 로그에만 남깁니다. 응답에는 PC 경로나 오류 스택을 넣지 않습니다.
 
 | 담당 | 메서드·경로 | 요청 본문 | 응답 |
 |---|---|---|---|
 | 공용 | `GET /api/config` | — | `{ roomsEnabled: boolean }` |
+| 공용(B) | `GET /api/health` | — | 정상은 200·`{ status: 'ok' }`, 저장소 검사 실패는 503·`{ status: 'unavailable' }` |
 | B | `POST /api/rooms` | `{ name, size }` | `{ code, name, size }`·201 — 정원은 1~20, 일반 방이 200개면 503 |
 | B | `GET /api/rooms/:code` | — | `{ code, name, size, memberCount, demo }` — `demo` 는 체험 방이면 `true`. 코드로 다시 들어와도 체험 방 안내 · 예시 팀원 골라 추정이 유지됨 (#89) |
 | B | `POST /api/rooms/:code/join` | `{ name }` | `Member`·201 |
@@ -426,6 +429,23 @@ const isParent = (task) => parentIds.has(task.id);
 | A | `GET /api/estimates` | — | `{ [taskId]: estimate }` |
 | B | `GET /api/loads` | — | `{ members: [...] }` |
 | B | `POST /api/recommend` | `{ taskId }` 또는 `{ hours }` | 추천 결과 |
+
+### 건강 검사 API
+
+`GET /api/health`는 `X-Room-Code`나 참여 정보 없이 호출할 수 있습니다.
+방 기능 활성화 여부와 관계없이 동작합니다.
+
+- 저장 파일 읽기·JSON 해석·기존 또는 방별 저장 구조 검증에 성공하면 HTTP 200과 `{ "status": "ok" }`를 반환합니다.
+- 파일 누락·읽기 실패·잘못된 JSON 또는 저장 구조는 HTTP 503과 `{ "status": "unavailable" }`를 반환합니다.
+- 정상·실패 응답 모두 `Cache-Control: no-store`를 설정합니다.
+- 응답에는 저장 경로·오류 스택·팀 데이터를 포함하지 않습니다.
+- 검사 중 파일 생성·데이터 이전·정원 보정·백업 생성이나 저장을 수행하지 않습니다.
+
+검사 범위는 저장 파일의 읽기와 구조 검증입니다.
+파일 쓰기 권한·디스크 여유 공간·Gemini 호출 성공 여부는 별도 점검 항목입니다.
+
+Docker HEALTHCHECK는 이 API를 사용합니다.
+운영 확인 방법은 [배포 기록](DEPLOY.md#건강-검사-api)을 참고합니다.
 
 ### 주요 입력·수정 규칙
 
@@ -748,9 +768,22 @@ document.addEventListener('data', async (event) => {
 | B 방별 부담률·추천 API 통합 | 6 |
 | 체험 방 처음 상태 | 8 |
 | 공용 화면 방 정보·정원 동기화 | 12 |
-| 전체 | 238 |
+| 건강 검사 API | 6 |
+| 전체 | 244 |
 
-기존 테스트 233개에 화면 갱신 뒤 저장 실패 회귀 테스트 5개를 추가해 전체 238개입니다. 새 테스트는 C 기능에 포함합니다.
+기존 테스트 238개에 건강 검사 API 테스트 6개를 추가해 전체 244개입니다.
+건강 검사 테스트는 별도 항목으로 집계합니다.
+
+### 건강 검사 API
+
+`test/health-api.test.js`의 6개 통합 테스트로 다음을 확인합니다.
+
+- 방 기능 활성화 상태에서 방 코드 없이 호출하고 기존 파일을 이전하지 않음
+- 방별 저장 형식을 검사하고 응답에 팀 데이터를 포함하지 않음
+- 손상된 JSON은 503을 반환하며, 원본 보존과 파일 복구 후 정상 응답을 확인함
+- 잘못된 기존·방별 저장 구조는 503을 반환하고 원본을 보존함
+- 파일이 없으면 503을 반환하고 빈 파일이나 백업을 만들지 않음
+- 방 기능 비활성화 상태에서도 동작하고 기존 파일을 변경하지 않음
 
 ### 공용 화면 방 정보·정원 동기화
 

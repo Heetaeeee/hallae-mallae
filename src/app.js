@@ -11,11 +11,15 @@ import breakdownRouter from './routes/breakdown.js';
 import weeklyRouter from './routes/weekly.js';
 import roomsRouter from './routes/rooms.js';
 import demoRouter from './routes/demo.js';
+import healthRouter from './routes/health.js';
 
 const app = express();
 
 app.use(express.json({ limit: '10kb'}));
 app.use(express.static('public'));
+
+// 건강 검사는 방 코드 검사보다 먼저 처리한다.
+app.use('/api/health', healthRouter);
 
 // 입장 전에도 화면에서 확인할 수 있는 공개 설정이다.
 app.get('/api/config', (req, res) => {
