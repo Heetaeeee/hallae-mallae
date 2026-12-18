@@ -47,9 +47,33 @@ function startView() {
   // 인트로의 "체험 방 둘러보기"(enter.html#demo)로 왔으면 체험 방 버튼을 강조하고 초점도 거기에 — 한 번만("다른 방으로"로 돌아오면 평소대로)
   const wantDemo = location.hash === '#demo';
   if (wantDemo) history.replaceState(null, '', location.pathname + location.search);
-  const code = el('input', { maxLength: 6, autocomplete: 'off', placeholder: '예: K7M2QX', inputMode: 'text' });
+  const code = el('input', {
+    maxLength: 6,
+    autocomplete: 'off',
+    placeholder: '예: K7M2QX',
+    inputMode: 'text'
+  });
+
   const joinForm = form([field('방 코드', code)], '들어가기', async () => {
-    showRoom(await api(`/api/rooms/${encodeURIComponent(code.value.trim().toUpperCase())}`));
+    const roomCode = code.value.trim().toUpperCase();
+
+    // 빈 문자열 및 공백 입력 검사
+    if (!roomCode) {
+      throw new Error('방 코드를 입력해 주세요.');
+    }
+
+    // 방 코드 길이 검사
+    if (roomCode.length !== 6) {
+      throw new Error('방 코드는 6자리로 입력해 주세요.');
+    }
+
+    // src/lib/room.js의 normalizeRoomCode와 동일한 문자 규칙 적용
+    if (!/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode)) {
+      throw new Error('영문과 숫자만 입력해 주세요. I, O, 0, 1은 사용할 수 없습니다.');
+    }
+
+    // 유효성 검사 통과 후 서버 요청
+    showRoom(await api(`/api/rooms/${encodeURIComponent(roomCode)}`));
   }, { primary: !wantDemo });
 
   const name = el('input', { maxLength: 50, placeholder: '예: 3조 할래말래' });
